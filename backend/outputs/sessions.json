@@ -1,0 +1,58 @@
+[
+  {
+    "session_id": "93eacff89d5c41cdb3aa16636d581043",
+    "start_time": "2026-05-03T16:12:52.467482Z",
+    "end_time": "2026-05-03T16:14:07.396812Z",
+    "duration_seconds": 74,
+    "lesson": "lesson1",
+    "accuracy": 100.0,
+    "status": "completed",
+    "results": [
+      {
+        "target": "Sa",
+        "feedback": "Correct",
+        "pitch": 114.84285407789271,
+        "correct": true,
+        "timestamp": "2026-05-03T16:13:03.321610Z"
+      },
+      {
+        "target": "Ri",
+        "feedback": "Correct",
+        "pitch": 259.7431487263767,
+        "correct": true,
+        "timestamp": "2026-05-03T16:13:15.899460Z"
+      },
+      {
+        "target": "Ga",
+        "feedback": "Correct",
+        "pitch": 271.92740958828097,
+        "correct": true,
+        "timestamp": "2026-05-03T16:13:43.170316Z"
+      },
+      {
+        "target": "Ma",
+        "feedback": "Correct",
+        "pitch": 309.1824988684476,
+        "correct": true,
+        "timestamp": "2026-05-03T16:13:50.988102Z"
+      },
+      {
+        "target": "Pa",
+        "feedback": "Correct",
+        "pitch": 346.2809911535757,
+        "correct": true,
+        "timestamp": "2026-05-03T16:13:58.888055Z"
+      }
+    ]
+  },
+  {
+    "session_id": "9749b9edf2ac44ad9f61374a8ca62695",
+    "start_time": "2026-05-03T16:48:59.300926Z",
+    "end_time": "2026-05-03T16:49:05.148013Z",
+    "duration_seconds": 5,
+    "lesson": "lesson1",
+    "accuracy": 0.0,
+    "status": "completed",
+    "results": []
+  }
+]

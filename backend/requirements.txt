@@ -1,0 +1,10 @@
+librosa
+numpy
+matplotlib
+moviepy
+sounddevice
+sentence-transformers
+faiss-cpu
+PyPDF2
+Flask
+flask-cors
