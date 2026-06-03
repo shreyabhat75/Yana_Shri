@@ -1,0 +1,545 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { motion } from "framer-motion";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ChevronRight,
+  Lock,
+  Music,
+  Sparkles,
+  Video as VideoIcon,
+  Award,
+} from "lucide-react";
+import { Button } from "../components/ui/button.jsx";
+import { Badge } from "../components/ui/badge.jsx";
+import { Card, CardContent } from "../components/ui/card.jsx";
+import {
+  completePractice,
+  completeVideo,
+  getCourse,
+  getCourses,
+  practiceStep,
+  startSession,
+  submitQuiz,
+} from "../services/api";
+import { useToast } from "../components/ToastProvider.jsx";
+import useCalibration from "../hooks/useCalibration.js";
+import useProgress from "../hooks/useProgress.js";
+
+const StepHeader = ({ icon: Icon, title, status, locked }) => (
+  <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
+    <div className="flex items-center gap-3">
+      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-aurora-500/20 text-aurora-300">
+        <Icon size={16} />
+      </span>
+      <span className="font-semibold">{title}</span>
+    </div>
+    {locked ? (
+      <Badge variant="neutral">
+        <Lock className="mr-1 inline h-3 w-3" /> Locked
+      </Badge>
+    ) : status === "completed" ? (
+      <Badge variant="success">
+        <CheckCircle2 className="mr-1 inline h-3 w-3" /> Done
+      </Badge>
+    ) : status === "active" ? (
+      <Badge variant="aurora">In progress</Badge>
+    ) : (
+      <Badge variant="neutral">Pending</Badge>
+    )}
+  </div>
+);
+
+const ChapterPage = () => {
+  const { chapterId } = useParams();
+  const navigate = useNavigate();
+  const videoRef = useRef(null);
+  const { notify } = useToast();
+  const calibration = useCalibration();
+  const { refresh: refreshProgress } = useProgress();
+
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [allChapters, setAllChapters] = useState([]);
+
+  // Video state
+  const [videoCompleted, setVideoCompleted] = useState(false);
+  const [videoProgress, setVideoProgress] = useState(0);
+
+  // Quiz state
+  const [answers, setAnswers] = useState({});
+  const [quizResult, setQuizResult] = useState(null);
+  const [quizSubmitting, setQuizSubmitting] = useState(false);
+
+  // Practice state
+  const [practiceIndex, setPracticeIndex] = useState(0);
+  const [practiceActive, setPracticeActive] = useState(false);
+  const [practiceResults, setPracticeResults] = useState([]);
+  const [practiceRunning, setPracticeRunning] = useState(false);
+
+  const chapter = data?.chapter;
+  const state = data?.state || {};
+  const practice = chapter?.practice || {};
+  const swaras = practice.swaras || [];
+  const passThreshold = 70;
+
+  const loadChapter = async () => {
+    setLoading(true);
+    try {
+      const result = await getCourse(chapterId);
+      setData(result);
+      setVideoCompleted(!!result.state?.video_completed);
+    } catch (err) {
+      notify("Failed to load chapter");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadAllChapters = async () => {
+    try {
+      const all = await getCourses();
+      setAllChapters(all.chapters || []);
+    } catch (err) {
+      // not critical
+    }
+  };
+
+  useEffect(() => {
+    loadChapter();
+    loadAllChapters();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chapterId]);
+
+  const totalChapters = allChapters.length;
+  const currentChapterNumber = useMemo(
+    () => allChapters.findIndex((c) => String(c.id) === String(chapterId)) + 1,
+    [allChapters, chapterId]
+  );
+
+  // ---------------- Video handling ----------------
+
+  const handleVideoTimeUpdate = (event) => {
+    const v = event.currentTarget;
+    if (!v.duration) return;
+    const pct = (v.currentTime / v.duration) * 100;
+    setVideoProgress(pct);
+  };
+
+  const handleVideoEnded = async () => {
+    if (videoCompleted) return;
+    setVideoCompleted(true);
+    try {
+      await completeVideo(chapterId);
+      notify("Lesson video marked complete");
+      await refreshProgress();
+      await loadChapter();
+    } catch (err) {
+      notify("Could not mark video complete");
+    }
+  };
+
+  const markVideoDoneManually = async () => {
+    if (videoCompleted) return;
+    setVideoCompleted(true);
+    try {
+      await completeVideo(chapterId);
+      notify("Lesson video marked complete");
+      await refreshProgress();
+      await loadChapter();
+    } catch (err) {
+      notify("Could not mark video complete");
+    }
+  };
+
+  // ---------------- Quiz handling ----------------
+
+  const setAnswer = (qid, value) => {
+    setAnswers((prev) => ({ ...prev, [qid]: value }));
+  };
+
+  const handleSubmitQuiz = async () => {
+    setQuizSubmitting(true);
+    try {
+      const result = await submitQuiz(chapterId, answers);
+      setQuizResult(result);
+      if (result.passed) {
+        notify(`Quiz passed: ${result.score}%`);
+      } else {
+        notify(`Score: ${result.score}% — review and retry.`);
+      }
+      await refreshProgress();
+      await loadChapter();
+    } catch (err) {
+      const message = err?.response?.data?.error || "Quiz submission failed";
+      notify(message);
+    } finally {
+      setQuizSubmitting(false);
+    }
+  };
+
+  const retakeQuiz = () => {
+    setQuizResult(null);
+    setAnswers({});
+  };
+
+  // ---------------- Practice handling ----------------
+
+  const beginPractice = () => {
+    setPracticeResults([]);
+    setPracticeIndex(0);
+    setPracticeActive(false);
+  };
+
+  const startChapterPractice = async () => {
+    beginPractice();
+    setPracticeRunning(true);
+    try {
+      await startSession(`course_chapter_${chapterId}`, swaras);
+      setPracticeActive(true);
+      notify("Chapter practice started");
+    } catch (err) {
+      notify("Could not start chapter practice session");
+    } finally {
+      setPracticeRunning(false);
+    }
+  };
+
+  const handlePracticeStep = async () => {
+    if (practiceIndex >= swaras.length) return;
+    setPracticeRunning(true);
+    try {
+      const target = swaras[practiceIndex];
+      const result = await practiceStep({
+        retries: 0,
+        duration: 2.0,
+        sa: calibration.saFreq ?? undefined,
+      });
+      const correct = result.correct;
+      setPracticeResults((prev) => [
+        ...prev,
+        { target, detected: result.feedback, correct, pitch: result.pitch },
+      ]);
+      if (result.correct) {
+        setPracticeIndex((i) => i + 1);
+      }
+      if (correct && practiceIndex + 1 >= swaras.length) {
+        const correctCount = practiceResults.filter((r) => r.correct).length + 1;
+        const accuracy = (correctCount / swaras.length) * 100;
+        try {
+          await completePractice(chapterId, accuracy);
+          notify(`Practice complete: ${accuracy.toFixed(0)}% accuracy`);
+          await refreshProgress();
+          await loadChapter();
+        } catch (err) {
+          notify("Could not save practice");
+        }
+      }
+    } catch (err) {
+      notify("Practice step failed");
+    } finally {
+      setPracticeRunning(false);
+    }
+  };
+
+  // ---------------- Render ----------------
+
+  if (loading && !data) {
+    return (
+      <div className="space-y-4">
+        <p className="text-white/60">Loading chapter...</p>
+      </div>
+    );
+  }
+
+  if (!chapter) {
+    return (
+      <div className="space-y-4">
+        <h2 className="font-display text-3xl font-semibold">Chapter not found</h2>
+        <Link to="/courses">
+          <Button variant="secondary">Back to courses</Button>
+        </Link>
+      </div>
+    );
+  }
+
+  const quizUnlocked = !!state.step_unlocked?.quiz;
+  const practiceUnlocked = !!state.step_unlocked?.practice;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="space-y-6"
+    >
+      <div className="flex items-center gap-3 text-sm text-white/50">
+        <Link to="/courses" className="flex items-center gap-1 hover:text-white">
+          <ArrowLeft size={14} /> Courses
+        </Link>
+        <ChevronRight size={14} />
+        <span>Chapter {currentChapterNumber || chapter.id} of {totalChapters || "--"}</span>
+      </div>
+
+      <section className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <p className="text-white/60">Chapter {chapter.id}</p>
+          <h2 className="font-display text-3xl font-semibold">{chapter.title}</h2>
+          <p className="max-w-2xl text-sm text-white/60">{chapter.summary}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={state.video_completed ? "success" : "neutral"}>🎥 Video</Badge>
+          <Badge variant={state.quiz_passed ? "success" : state.quiz_score ? "warning" : "neutral"}>📝 Quiz {state.quiz_score ? `${state.quiz_score}%` : ""}</Badge>
+          <Badge variant={state.practice_completed ? "success" : "neutral"}>🎻 Practice {state.practice_accuracy ? `${state.practice_accuracy}%` : ""}</Badge>
+        </div>
+      </section>
+
+      {/* VIDEO */}
+      <Card>
+        <CardContent className="space-y-4">
+          <StepHeader
+            icon={VideoIcon}
+            title="1. Learn — Watch the lesson"
+            status={state.video_completed ? "completed" : "active"}
+            locked={false}
+          />
+          {chapter.video ? (
+            <div className="overflow-hidden rounded-2xl border border-white/10 bg-black">
+              <video
+                ref={videoRef}
+                controls
+                preload="metadata"
+                className="aspect-video w-full"
+                onTimeUpdate={handleVideoTimeUpdate}
+                onEnded={handleVideoEnded}
+                src={`http://127.0.0.1:5000/uploads/course_videos/${chapter.video}`}
+              />
+            </div>
+          ) : (
+            <p className="text-sm text-white/60">No video uploaded for this chapter yet.</p>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-white/50">
+            <div className="h-1 w-64 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full bg-aurora-400 transition-all"
+                style={{ width: `${videoProgress}%` }}
+              />
+            </div>
+            <span>{Math.round(videoProgress)}% watched</span>
+            <Button size="sm" variant="ghost" onClick={markVideoDoneManually} disabled={videoCompleted}>
+              {videoCompleted ? "Video marked complete" : "I've watched it"}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* QUIZ */}
+      <Card>
+        <CardContent className="space-y-4">
+          <StepHeader
+            icon={Sparkles}
+            title="2. Quiz — Test your understanding"
+            status={state.quiz_passed ? "completed" : quizUnlocked ? "active" : "locked"}
+            locked={!quizUnlocked}
+          />
+          {!quizUnlocked && (
+            <p className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+              Watch the video first to unlock the quiz.
+            </p>
+          )}
+          {quizUnlocked && chapter.quiz && (
+            <div className="space-y-6">
+              {chapter.quiz.map((q, index) => (
+                <div key={q.id} className="space-y-3 rounded-2xl border border-white/10 bg-white/5 p-4">
+                  <p className="text-sm font-semibold text-white/80">
+                    Q{index + 1}. {q.question}
+                  </p>
+
+                  {q.type === "mcq" || q.type === "raga" ? (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {(q.options || []).map((opt) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() => setAnswer(q.id, opt)}
+                          disabled={quizResult?.passed}
+                          className={`rounded-xl border px-3 py-2 text-left text-sm transition ${
+                            answers[q.id] === opt
+                              ? "border-aurora-400 bg-aurora-500/15"
+                              : "border-white/10 bg-white/5 hover:border-white/20"
+                          }`}
+                        >
+                          {opt}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {q.type === "truefalse" ? (
+                    <div className="flex gap-2">
+                      {[true, false].map((value) => (
+                        <button
+                          key={String(value)}
+                          type="button"
+                          onClick={() => setAnswer(q.id, value)}
+                          disabled={quizResult?.passed}
+                          className={`rounded-xl border px-4 py-2 text-sm transition ${
+                            answers[q.id] === value
+                              ? "border-aurora-400 bg-aurora-500/15"
+                              : "border-white/10 bg-white/5 hover:border-white/20"
+                          }`}
+                        >
+                          {value ? "True" : "False"}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {q.type === "match_swara" ? (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {(q.pairs || []).map(([swara]) => (
+                        <div key={swara} className="flex items-center gap-2">
+                          <span className="w-12 text-sm font-semibold">{swara}</span>
+                          <input
+                            type="text"
+                            placeholder="Type the name"
+                            value={answers[q.id]?.[swara] ?? ""}
+                            onChange={(event) =>
+                              setAnswer(q.id, {
+                                ...(answers[q.id] || {}),
+                                [swara]: event.target.value,
+                              })
+                            }
+                            disabled={quizResult?.passed}
+                            className="flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {quizResult && (
+                    <p
+                      className={`text-xs ${
+                        quizResult.per_question?.[index]?.correct
+                          ? "text-emerald-300"
+                          : "text-rose-300"
+                      }`}
+                    >
+                      {quizResult.per_question?.[index]?.correct
+                        ? "✓ Correct"
+                        : "✗ Incorrect"}
+                    </p>
+                  )}
+                </div>
+              ))}
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-white/50">
+                  Need {passThreshold}% to unlock practice.
+                </p>
+                <div className="flex gap-2">
+                  {quizResult && !quizResult.passed && (
+                    <Button variant="secondary" onClick={retakeQuiz}>
+                      Retry quiz
+                    </Button>
+                  )}
+                  <Button onClick={handleSubmitQuiz} disabled={quizSubmitting || quizResult?.passed}>
+                    {quizSubmitting ? "Scoring..." : quizResult?.passed ? "Quiz passed" : "Submit answers"}
+                  </Button>
+                </div>
+              </div>
+
+              {quizResult && (
+                <div
+                  className={`rounded-2xl border px-4 py-3 text-sm ${
+                    quizResult.passed
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+                      : "border-rose-500/30 bg-rose-500/10 text-rose-200"
+                  }`}
+                >
+                  Score: <span className="font-semibold">{quizResult.score}%</span>{" "}
+                  ({quizResult.correct} of {quizResult.total_questions} correct).{" "}
+                  {quizResult.passed
+                    ? "Practice unlocked!"
+                    : "Please review the lesson and retry the quiz."}
+                </div>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* PRACTICE */}
+      <Card>
+        <CardContent className="space-y-4">
+          <StepHeader
+            icon={Music}
+            title="3. Practice — Play it on your instrument"
+            status={state.practice_completed ? "completed" : practiceUnlocked ? "active" : "locked"}
+            locked={!practiceUnlocked}
+          />
+          {!practiceUnlocked && (
+            <p className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+              Pass the quiz to unlock the practice session.
+            </p>
+          )}
+          {practiceUnlocked && (
+            <div className="space-y-4">
+              <p className="text-sm text-white/60">
+                Target swaras:{" "}
+                {swaras.map((sw) => (
+                  <span key={sw} className="mx-1 rounded-lg bg-white/10 px-2 py-1 text-xs">{sw}</span>
+                ))}
+              </p>
+              <p className="text-xs text-white/50">
+                Goal: at least {practice.target_accuracy || passThreshold}% correct.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button onClick={startChapterPractice} disabled={practiceRunning || state.practice_completed}>
+                  {state.practice_completed ? "Practice complete" : "Start practice"}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={handlePracticeStep}
+                  disabled={!practiceActive || practiceRunning || practiceIndex >= swaras.length}
+                >
+                  {practiceRunning ? "Listening..." : `Check swara ${Math.min(practiceIndex + 1, swaras.length)}/${swaras.length}`}
+                </Button>
+                {practiceResults.length > 0 && (
+                  <span className="text-xs text-white/50">
+                    {practiceResults.filter((r) => r.correct).length}/{practiceResults.length} correct
+                  </span>
+                )}
+              </div>
+              {state.practice_completed && (
+                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+                  ✓ Practice completed with {state.practice_accuracy}% accuracy. Chapter done!
+                </div>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {state.practice_completed && currentChapterNumber < totalChapters && (
+        <div className="flex justify-end">
+          <Button
+            onClick={() => navigate(`/courses/${chapter.id + 1}`)}
+          >
+            <Award className="mr-2 h-4 w-4" /> Go to next chapter
+          </Button>
+        </div>
+      )}
+
+      {state.practice_completed && currentChapterNumber >= totalChapters && (
+        <div className="rounded-2xl border border-aurora-500/30 bg-aurora-500/10 px-4 py-3 text-sm text-aurora-200">
+          🎉 You've completed the entire course. Check the Dashboard for your badges!
+        </div>
+      )}
+    </motion.div>
+  );
+};
+
+export default ChapterPage;

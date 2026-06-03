@@ -8,3 +8,8 @@ faiss-cpu
 PyPDF2
 Flask
 flask-cors
+python-dotenv
+
+# Test
+pytest
+

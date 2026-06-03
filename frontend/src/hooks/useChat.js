@@ -3,7 +3,11 @@ import { askChatbot } from "../services/api";
 
 const useChat = () => {
   const [messages, setMessages] = useState([
-    { role: "assistant", content: "Ask me anything about Carnatic violin." },
+    {
+      role: "assistant",
+      content: "Ask me anything about Carnatic violin.",
+      sources: [],
+    },
   ]);
   const [loading, setLoading] = useState(false);
 
@@ -20,13 +24,21 @@ const useChat = () => {
       const data = await askChatbot(content);
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: data.response || data.answer || "" },
+        {
+          role: "assistant",
+          content: data.response || data.answer || "",
+          sources: Array.isArray(data.sources) ? data.sources : [],
+        },
       ]);
     } catch (error) {
       console.log("/chat error", error?.response?.data || error?.message);
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: "Backend offline." },
+        {
+          role: "assistant",
+          content: "Backend offline.",
+          sources: [],
+        },
       ]);
     } finally {
       setLoading(false);

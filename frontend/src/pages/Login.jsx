@@ -17,7 +17,8 @@ const Login = () => {
     setLoading(true);
     try {
       const data = await loginUser({ username, password });
-      localStorage.setItem("user", data.username || username);
+      const resolvedUsername = data.username || username;
+      localStorage.setItem("user", JSON.stringify({ username: resolvedUsername }));
       notify("Login successful");
       navigate("/");
     } catch (error) {

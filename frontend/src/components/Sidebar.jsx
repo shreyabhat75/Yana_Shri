@@ -1,12 +1,16 @@
 import { NavLink } from "react-router-dom";
-import { LayoutDashboard, Radar, Music4, MessageCircle } from "lucide-react";
+import { LayoutDashboard, Radar, Music4, MessageCircle, UploadCloud, Sparkles, BookOpen, ShieldCheck } from "lucide-react";
 import { cn } from "../lib/utils";
 
 const links = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/courses", label: "Courses", icon: BookOpen },
   { to: "/practice", label: "Practice", icon: Music4 },
   { to: "/analysis", label: "Analysis", icon: Radar },
+  { to: "/upload-lesson", label: "Upload Lesson", icon: UploadCloud },
+  { to: "/raga", label: "Raga Mode", icon: Sparkles },
   { to: "/chatbot", label: "Chatbot", icon: MessageCircle },
+  { to: "/admin/courses", label: "Admin", icon: ShieldCheck },
 ];
 
 const Sidebar = () => {

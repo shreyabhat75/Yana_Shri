@@ -1,0 +1,145 @@
+{
+  "course_name": "Carnatic Violin Basics",
+  "description": "A structured, gamified path from first contact with the bow to your first raga. Each chapter unlocks the next: watch the video, pass the quiz, complete the practice.",
+  "pass_threshold": 70,
+  "chapters": [
+    {
+      "id": 1,
+      "title": "Introduction to Swaras",
+      "summary": "The seven swaras of Carnatic music, their ratios to Sa, and how to find them on the violin.",
+      "video": "chapter1_intro_swaras.mp4",
+      "video_duration_seconds": 360,
+      "quiz": [
+        {
+          "id": "q1",
+          "type": "mcq",
+          "question": "How many basic swaras are there in Carnatic music?",
+          "options": ["5", "7", "12", "16"],
+          "answer": "7"
+        },
+        {
+          "id": "q2",
+          "type": "truefalse",
+          "question": "Sa is the tonic note and serves as the reference for all other swaras.",
+          "answer": true
+        },
+        {
+          "id": "q3",
+          "type": "match_swara",
+          "question": "Match each swara to its solfege name.",
+          "pairs": [
+            ["Sa", "Shadjam"],
+            ["Ri", "Rishabham"],
+            ["Ga", "Gandharam"],
+            ["Pa", "Panchamam"]
+          ],
+          "answer": {
+            "Sa": "Shadjam",
+            "Ri": "Rishabham",
+            "Ga": "Gandharam",
+            "Pa": "Panchamam"
+          }
+        },
+        {
+          "id": "q4",
+          "type": "mcq",
+          "question": "Which swara is the perfect fifth above Sa?",
+          "options": ["Ma", "Pa", "Dha", "Ni"],
+          "answer": "Pa"
+        }
+      ],
+      "practice": {
+        "lesson_name": "lesson1",
+        "swaras": ["Sa", "Ri", "Ga", "Ma", "Pa"],
+        "target_accuracy": 70
+      }
+    },
+    {
+      "id": 2,
+      "title": "Sarali Varisai - The Foundational Exercises",
+      "summary": "The seven Sarali varisais build bow control and pitch accuracy across all swara positions.",
+      "video": "chapter2_sarali_varisai.mp4",
+      "video_duration_seconds": 420,
+      "quiz": [
+        {
+          "id": "q1",
+          "type": "mcq",
+          "question": "How many Sarali varisais are traditionally taught?",
+          "options": ["Five", "Seven", "Twelve", "Fourteen"],
+          "answer": "Seven"
+        },
+        {
+          "id": "q2",
+          "type": "truefalse",
+          "question": "Sarali varisais are usually practiced in multiple speeds before moving to other exercises.",
+          "answer": true
+        },
+        {
+          "id": "q3",
+          "type": "mcq",
+          "question": "Which swara pattern is the simplest Sarali varisai?",
+          "options": ["Sa Ri Ga Ma Pa", "Sa Pa Sa Pa", "Sa Sa Pa Pa", "Sa Ni Dha Pa"],
+          "answer": "Sa Ri Ga Ma Pa"
+        },
+        {
+          "id": "q4",
+          "type": "raga",
+          "question": "Which swara sits exactly between Ga and Ma in the equal-tempered scale used as a reference?",
+          "options": ["Ri", "Pa", "Dha", "There is no swara in between"],
+          "answer": "There is no swara in between"
+        }
+      ],
+      "practice": {
+        "lesson_name": "lesson2",
+        "swaras": ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni"],
+        "target_accuracy": 70
+      }
+    },
+    {
+      "id": 3,
+      "title": "Your First Raga - Mohanam",
+      "summary": "Mohanam uses the panchamam-based pentatonic scale. Learn its arohana, avarohana, and a simple phrase.",
+      "video": "chapter3_mohanam.mp4",
+      "video_duration_seconds": 480,
+      "quiz": [
+        {
+          "id": "q1",
+          "type": "mcq",
+          "question": "Which swaras are part of Mohanam?",
+          "options": [
+            "Sa Ri Ga Ma Pa",
+            "Sa Ri Ga Pa Ni",
+            "Sa Ri Ma Pa Ni",
+            "Sa Ga Ma Pa Ni"
+          ],
+          "answer": "Sa Ri Ga Ma Pa"
+        },
+        {
+          "id": "q2",
+          "type": "truefalse",
+          "question": "Mohanam's arohana and avarohana are the same (it is a audava raga).",
+          "answer": true
+        },
+        {
+          "id": "q3",
+          "type": "raga",
+          "question": "Which raga shares the swaras Sa Ri Ga Pa Dha?",
+          "options": ["Mohanam", "Shankarabharanam", "Hamsadhwani", "Kalyani"],
+          "answer": "Hamsadhwani"
+        },
+        {
+          "id": "q4",
+          "type": "mcq",
+          "question": "In Mohanam, which swara is skipped?",
+          "options": ["Ri", "Ga", "Ma", "Dha"],
+          "answer": "Dha"
+        }
+      ],
+      "practice": {
+        "raga": "Mohanam",
+        "swaras": ["Sa", "Ri", "Ga", "Pa", "Dha"],
+        "target_accuracy": 75
+      }
+    }
+  ]
+}

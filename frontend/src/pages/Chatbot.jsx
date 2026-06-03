@@ -16,6 +16,9 @@ const Chatbot = () => {
   const { notify } = useToast();
 
   const handleSend = () => {
+    if (!input.trim()) {
+      return;
+    }
     sendMessage(input);
     setInput("");
   };
@@ -108,14 +111,31 @@ const Chatbot = () => {
                       : "bg-white/5 text-white/80"
                   }`}
                 >
-                  {message.content}
+                  <p className="leading-relaxed whitespace-pre-wrap">
+                    {message.content}
+                  </p>
+                  {message.role === "assistant" &&
+                  Array.isArray(message.sources) &&
+                  message.sources.length > 0 ? (
+                    <div className="mt-3 flex flex-wrap gap-2 border-t border-white/10 pt-2">
+                      {message.sources.map((source, sourceIndex) => (
+                        <span
+                          key={`${message.role}-${index}-${sourceIndex}`}
+                          className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] uppercase tracking-wide text-white/60"
+                          title={source.label}
+                        >
+                          {source.label || `${source.book || "Book"} p. ${source.page}`}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               </div>
             ))}
             {loading && (
               <div className="flex justify-start">
                 <div className="rounded-2xl bg-white/5 px-4 py-3 text-sm text-white/70">
-                  Typing...
+                  <span className="animate-pulse">Typing…</span>
                 </div>
               </div>
             )}

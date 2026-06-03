@@ -4,13 +4,14 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "rec
 import { Button } from "../components/ui/button.jsx";
 import { Card, CardContent } from "../components/ui/card.jsx";
 import { Badge } from "../components/ui/badge.jsx";
-import { uploadPractice } from "../services/api";
+import { uploadPractice, uploadLesson } from "../services/api";
 import { useToast } from "../components/ToastProvider.jsx";
 
 const Analysis = () => {
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
+  const [lessonMeta, setLessonMeta] = useState(null);
   const { notify } = useToast();
 
   const handleUpload = async () => {
@@ -23,9 +24,27 @@ const Analysis = () => {
     try {
       const data = await uploadPractice(file);
       setResult(data);
+      setLessonMeta(null);
       notify("Analysis complete.");
     } catch (error) {
       notify("Backend offline");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGenerateLesson = async () => {
+    if (!file) {
+      notify("Please select a file to upload.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const data = await uploadLesson(file, { lesson_name: "lesson_from_analysis" });
+      setLessonMeta(data);
+      notify("Lesson generated from upload.");
+    } catch (error) {
+      notify("Failed to generate lesson.");
     } finally {
       setLoading(false);
     }
@@ -61,6 +80,9 @@ const Analysis = () => {
           />
           <Button onClick={handleUpload} disabled={loading}>
             {loading ? "Processing..." : "Analyze"}
+          </Button>
+          <Button variant="secondary" onClick={handleGenerateLesson} disabled={loading}>
+            {loading ? "Processing..." : "Generate Lesson"}
           </Button>
         </CardContent>
       </Card>
@@ -99,7 +121,7 @@ const Analysis = () => {
               <div className="h-6 w-full rounded-2xl border border-white/10 bg-white/5" />
             ) : (
               <div className="flex flex-wrap gap-2">
-                {(result?.notes || ["Sa", "Ri", "Ga", "Ma"]).map((swara, i) => (
+                {(result?.summary || result?.notes || ["Sa", "Ri", "Ga", "Ma"]).map((swara, i) => (
                   <Badge key={`${swara}-${i}`} variant="neutral">
                     {swara}
                   </Badge>
@@ -114,6 +136,11 @@ const Analysis = () => {
                   : "--"}
               </p>
             </div>
+            {lessonMeta ? (
+              <div className="rounded-2xl border border-white/10 bg-white/5 p-3 text-sm text-white/70">
+                Lesson saved as <span className="font-semibold">{lessonMeta.lesson_name}</span>.
+              </div>
+            ) : null}
           </CardContent>
         </Card>
       </div>

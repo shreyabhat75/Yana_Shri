@@ -54,5 +54,73 @@
     "accuracy": 0.0,
     "status": "completed",
     "results": []
+  },
+  {
+    "session_id": "9f314ca0bcbd437fac57f74037601eb9",
+    "start_time": "2026-05-07T12:58:54.995520Z",
+    "end_time": "2026-05-07T12:59:36.238262Z",
+    "duration_seconds": 41,
+    "lesson": "lesson1",
+    "accuracy": 0.0,
+    "status": "completed",
+    "results": [],
+    "adaptive": {
+      "weak_swaras": [],
+      "recommendations": [
+        "Great session! Keep building speed gradually."
+      ],
+      "stability": null
+    }
+  },
+  {
+    "session_id": "c3cf53540b13471aa8ddc68dc9f51e58",
+    "start_time": "2026-06-02T07:11:44.967210Z",
+    "end_time": "2026-06-02T07:12:01.342718Z",
+    "duration_seconds": 16,
+    "lesson": "lesson1",
+    "accuracy": 0.0,
+    "status": "completed",
+    "results": [],
+    "adaptive": {
+      "weak_swaras": [],
+      "recommendations": [
+        "Great session! Keep building speed gradually."
+      ],
+      "stability": null
+    }
+  },
+  {
+    "session_id": "6b40f8f58e824c1aa83fe558aa33a67a",
+    "start_time": "2026-06-03T03:46:07.966230Z",
+    "end_time": "2026-06-03T03:46:25.281299Z",
+    "duration_seconds": 17,
+    "lesson": "lesson1",
+    "accuracy": 0.0,
+    "status": "completed",
+    "results": [],
+    "adaptive": {
+      "weak_swaras": [],
+      "recommendations": [
+        "Great session! Keep building speed gradually."
+      ],
+      "stability": null
+    }
+  },
+  {
+    "session_id": "f9d10855050549b68d5afd7b9cd0bbd4",
+    "start_time": "2026-06-03T03:49:03.846326Z",
+    "end_time": "2026-06-03T03:49:10.362120Z",
+    "duration_seconds": 6,
+    "lesson": "lesson1",
+    "accuracy": 0.0,
+    "status": "completed",
+    "results": [],
+    "adaptive": {
+      "weak_swaras": [],
+      "recommendations": [
+        "Great session! Keep building speed gradually."
+      ],
+      "stability": null
+    }
   }
 ]

@@ -2,30 +2,60 @@
 
 Your Carnatic Violin Companion 🎻
 
-This project is a modular final-year implementation that combines pitch
-analysis and NLP-based knowledge retrieval for Indian classical violin
-learning. The backend provides audio extraction, pitch detection, swara
-mapping, DTW-based evaluation, real-time practice feedback, and a PDF chatbot.
+A modular final-year implementation that combines pitch analysis and
+NLP-based knowledge retrieval for Indian classical violin learning.
 
 ## Project Structure
 
 ```
 project/
   backend/
-    app.py
+    api.py             # Flask server (port 5000)
+    app.py             # CLI entry for offline evaluation
     audio_processing.py
     swara_detection.py
     evaluation.py
     realtime.py
-    chatbot.py
+    chatbot.py         # RAG over data/carnatic_book1.pdf
+    book_extractor.py  # Gemini-assisted raga/lesson extractor
+    book_seed.py       # Merges extracted data into ragas.json + LESSONS
+    ragas.py
     utils.py
-    requirements.txt
+    env.py             # .env loader (looks in ../.env and ./.env)
+    tests/             # pytest suite
   data/
-    violin_book.pdf
+    carnatic_book1.pdf
+    ragas.json
+    book_lessons.json  # auto-loaded by utils.py
   frontend/
-    index.html
+    src/
+  pytest.ini
   README.md
 ```
+
+## Knowledge base (RAG)
+
+Place PDFs in `data/`. They are auto-discovered by `utils.RAG_BOOKS` in this
+order:
+
+1. `data/carnatic_book1.pdf` (primary)
+2. `data/violin_book.pdf` (legacy, optional)
+
+The chatbot (`/chat`) returns source citations like
+`"Carnatic Book1, p. 42"` with every answer. The frontend renders them as
+pills under each reply.
+
+## Gemini API key
+
+Put your key in `.env` (the loader checks both `Voilin/.env` and
+`Voilin/project/.env`):
+
+```
+GEMINI_API_KEY=your_key_here
+```
+
+The chatbot will use Gemini 1.5 Flash to ground its answers in retrieved
+chunks. Without a key it falls back to returning the raw retrieved chunks.
 
 ## Installation
 
@@ -36,86 +66,87 @@ project/
 pip install -r backend/requirements.txt
 ```
 
+3. Install frontend dependencies:
+
+```bash
+cd frontend
+npm install
+```
+
 ## How to Run
 
-### 1. Video Processing + Evaluation
-
-```bash
-python backend/app.py --video path/to/video.mp4 --lesson lesson1
-```
-
-- Extracts audio from a video (or defaults to `test.mp4` if present)
-- Detects pitch (YIN)
-- Maps to swaras
-- Evaluates with DTW
-- Saves pitch plot to `backend/outputs/pitch_plot.png`
-
-### 2. Real-Time Trainer
-
-```bash
-python backend/realtime.py
-```
-
-- Prompts swaras from a lesson
-- Records microphone input
-- Detects pitch and gives feedback
-
-### 3. PDF Chatbot
-
-```bash
-python backend/chatbot.py
-```
-
-### 4. API Server
+### 1. Backend (port 5000)
 
 ```bash
 python backend/api.py
 ```
 
-- Loads `data/violin_book.pdf`
-- Uses SentenceTransformers + FAISS
-- Returns relevant text for questions
+Endpoints:
 
-## Example Usage
+- `GET  /health` — liveness
+- `POST /upload` — analyze audio/video (optional `raga` form field)
+- `GET  /realtime` — single-step mic feedback
+- `POST /practice-step` — start-session + record a swara (body: `{retries, duration}`)
+- `POST /start-session`, `POST /save-session`, `GET /sessions`
+- `POST /chat`, `GET /chat/status`, `POST /chat/rebuild`
+- `POST /lessons/upload`, `GET /lessons`
+- `GET  /ragas`, `POST /raga-practice`
+- `POST /register`, `POST /login`
+
+### 2. Real-Time Trainer (CLI)
 
 ```bash
-python backend/app.py
 python backend/realtime.py
+```
+
+### 3. PDF Chatbot (CLI)
+
+```bash
 python backend/chatbot.py
+```
+
+### 4. Frontend (Vite, port 5173)
+
+```bash
+cd frontend
+npm run dev
+```
+
+## Build the structured knowledge (RAG → LESSONS + ragas)
+
+1. Set `GEMINI_API_KEY` in `.env`.
+2. Extract ragas/lessons/techniques from the PDFs:
+
+   ```bash
+   python backend/book_extractor.py
+   ```
+
+   Outputs `data/book_extracted.json` + `data/book_extracted_raw.json`.
+
+3. Review `data/book_extracted.json` (delete bogus entries, fix swara names).
+
+4. Merge into the project:
+
+   ```bash
+   python backend/book_seed.py
+   ```
+
+   Writes `data/ragas.json` (merged) and `data/book_lessons.json` (auto-loaded
+   by `utils.LESSONS` on next backend start).
+
+5. Restart the backend.
+
+## Tests
+
+```bash
+pip install pytest
+python -m pytest
 ```
 
 ## Notes
 
 - `SA_FREQ` is fixed at 220 Hz in `backend/utils.py`.
-- Add or edit lessons inside `backend/utils.py`.
-- The frontend lives in `frontend/` and uses Vite + Tailwind.
-
-## Frontend (Vite + Tailwind)
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-The frontend expects backend APIs on `http://localhost:5000`:
-
-- `POST /upload`
-- `GET /realtime`
-- `POST /chat`
-
-## Quick Start (End-to-End)
-
-1) Start backend (port 5000)
-
-```bash
-python backend/api.py
-```
-
-2) Start frontend (port 5173)
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
+- `/upload` accepts an optional `raga` form field; detected swaras outside the
+  raga's allowed set are reported as `out_of_bounds`.
+- `Practice.jsx` has a "Long-note mode" toggle that records 3 s instead of 2 s,
+  useful for sustained gamakas.

@@ -55,6 +55,30 @@ def smooth_pitch(pitch_values, window_size=5):
     return smoothed
 
 
+def summarize_swaras(swaras, min_run=3):
+    """Condense consecutive swaras into a simplified sequence."""
+    cleaned = [s for s in swaras if s]
+    if not cleaned:
+        return []
+
+    summary = []
+    last = cleaned[0]
+    run = 1
+    for swara in cleaned[1:]:
+        if swara == last:
+            run += 1
+        else:
+            if run >= min_run or not summary or summary[-1] != last:
+                summary.append(last)
+            last = swara
+            run = 1
+
+    if run >= min_run or not summary or summary[-1] != last:
+        summary.append(last)
+
+    return summary
+
+
 def save_pitch_plot(pitch_values, sr, sa_freq, output_path):
     """Save a pitch contour plot to disk."""
     ensure_dir(os.path.dirname(output_path))

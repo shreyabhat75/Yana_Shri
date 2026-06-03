@@ -9,6 +9,7 @@ const badgeVariants = cva(
         success: "bg-aurora-500/20 text-aurora-400",
         warning: "bg-ember-400/20 text-ember-400",
         danger: "bg-rose-500/20 text-rose-500",
+        aurora: "bg-aurora-500/20 text-aurora-300",
         neutral: "bg-white/10 text-white/70",
       },
     },

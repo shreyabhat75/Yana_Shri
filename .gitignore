@@ -1,2 +1,31 @@
 node_modules/
 .env
+.env.local
+__pycache__/
+*.pyc
+*.pyo
+
+# Backend runtime artifacts
+backend/outputs/upload_*
+backend/outputs/uploaded_audio.wav
+backend/outputs/sessions.json
+backend/outputs/users.json
+backend/outputs/chatbot.index
+backend/outputs/chatbot_chunks.json
+backend/outputs/chatbot_books.json
+backend/outputs/pitch_plot.png
+
+# Extracted data (regeneratable)
+data/extracted_lessons/*
+!data/extracted_lessons/.gitkeep
+data/book_extracted.json
+data/book_extracted_raw.json
+data/book_lessons.json
+
+# Build / IDE
+dist/
+build/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
