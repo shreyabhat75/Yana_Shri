@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import Sidebar from "./Sidebar.jsx";
+import ThemeToggle from "./ThemeToggle.jsx";
 import { checkHealth } from "../services/api";
+import { useAuth } from "../contexts/AuthContext";
+import { LogOut, User } from "lucide-react";
 
 const Shell = ({ children }) => {
   const [online, setOnline] = useState(false);
+  const { user, logout } = useAuth();
 
   useEffect(() => {
     let mounted = true;
@@ -29,14 +33,26 @@ const Shell = ({ children }) => {
     };
   }, []);
 
-  const user = localStorage.getItem("user");
-
   return (
-    <div className="min-h-screen bg-night-950 text-white">
+    <div className="min-h-screen transition-colors duration-300">
       <div className="flex">
         {user ? <Sidebar /> : null}
         <main className="flex-1 px-6 py-8 lg:px-10">
-          <div className="flex justify-end">
+          <div className="mb-6 flex items-center justify-end gap-3">
+            {user && (
+              <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs">
+                <User size={14} className="text-white/50" />
+                <span className="text-white/70">{user.name || user.username}</span>
+                <button
+                  onClick={logout}
+                  className="ml-1 rounded-full p-1 text-white/40 hover:bg-white/10 hover:text-rose-400 transition"
+                  title="Logout"
+                >
+                  <LogOut size={14} />
+                </button>
+              </div>
+            )}
+            <ThemeToggle />
             <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs">
               <span
                 className={`h-2 w-2 rounded-full ${

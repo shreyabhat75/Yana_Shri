@@ -2,7 +2,7 @@
 
 Data files:
   - data/courses.json          (static course content)
-  - backend/outputs/progress.json  (per-user chapter progress)
+  - SQLite database            (per-user chapter progress)
 """
 import copy
 import json
@@ -10,10 +10,14 @@ import os
 from datetime import datetime
 
 from utils import DATA_DIR, OUTPUT_DIR, ensure_dir
+from database import get_progress, update_video_completion as db_video
+from database import record_quiz_attempt as db_quiz_attempt
+from database import mark_quiz_passed as db_quiz_passed
+from database import record_practice_completion as db_practice
+from database import set_achievements as db_set_achievements
 
 
 COURSES_PATH = os.path.join(DATA_DIR, "courses.json")
-PROGRESS_PATH = os.path.join(OUTPUT_DIR, "progress.json")
 COURSE_VIDEOS_DIR = os.path.join(DATA_DIR, "course_videos")
 QUIZZES_PATH = os.path.join(DATA_DIR, "quizzes.json")
 
@@ -213,18 +217,17 @@ def score_quiz(chapter, answers):
 
 
 def load_progress():
-    return read_json(PROGRESS_PATH, {})
+    return {}
 
 
 def save_progress(progress):
-    ensure_dir(OUTPUT_DIR)
-    write_json(PROGRESS_PATH, progress)
+    pass
 
 
 def user_progress(progress, username):
     if not username:
         return {"chapters": {}, "achievements": []}
-    return progress.get(username, {"chapters": {}, "achievements": []})
+    return get_progress(username)
 
 
 def chapter_state(user_p, chapter_id):
@@ -268,39 +271,28 @@ def chapter_step_unlocked(state, step):
 
 
 def record_video_completion(progress, username, chapter_id):
-    user_p = progress.setdefault(username, {"chapters": {}, "achievements": []})
-    chapters = user_p.setdefault("chapters", {})
-    state = chapters.setdefault(str(chapter_id), {})
-    if not state.get("video_completed_at"):
-        state["video_completed_at"] = _now_iso()
+    db_video(username, chapter_id)
+    user_p = get_progress(username)
+    state = chapter_state(user_p, chapter_id)
     return user_p, state
 
 
 def record_quiz_attempt(progress, username, chapter_id, score, per_question):
-    user_p = progress.setdefault(username, {"chapters": {}, "achievements": []})
-    chapters = user_p.setdefault("chapters", {})
-    state = chapters.setdefault(str(chapter_id), {})
-    state["quiz_score"] = score
-    state.setdefault("quiz_attempts", [])
-    state["quiz_attempts"].append({
-        "score": score,
-        "taken_at": _now_iso(),
-        "per_question": per_question,
-    })
+    db_quiz_attempt(username, chapter_id, score, per_question)
+    user_p = get_progress(username)
+    state = chapter_state(user_p, chapter_id)
     return user_p, state
 
 
-def mark_quiz_passed(state):
-    state["quiz_passed"] = True
-    state["quiz_passed_at"] = _now_iso()
+def mark_quiz_passed(state, username=None, chapter_id=None):
+    if username and chapter_id:
+        db_quiz_passed(username, chapter_id)
 
 
 def record_practice_completion(progress, username, chapter_id, accuracy):
-    user_p = progress.setdefault(username, {"chapters": {}, "achievements": []})
-    chapters = user_p.setdefault("chapters", {})
-    state = chapters.setdefault(str(chapter_id), {})
-    state["practice_completed_at"] = _now_iso()
-    state["practice_accuracy"] = round(float(accuracy), 2)
+    db_practice(username, chapter_id, round(float(accuracy), 2))
+    user_p = get_progress(username)
+    state = chapter_state(user_p, chapter_id)
     return user_p, state
 
 
@@ -317,7 +309,7 @@ ACHIEVEMENTS = {
 }
 
 
-def recompute_achievements(course, user_p):
+def recompute_achievements(course, user_p, username=""):
     chapters = user_p.get("chapters", {})
     earned = set(user_p.get("achievements", []))
 
@@ -330,7 +322,6 @@ def recompute_achievements(course, user_p):
         if key in ACHIEVEMENTS:
             earned.add(key)
 
-    # Swara expert: passed the practice for chapter 1 (Sa Ri Ga Ma Pa)
     state1 = chapters.get("1", {})
     if state1.get("practice_completed_at") and state1.get("practice_accuracy", 0) >= 80:
         earned.add("swara_expert")
@@ -346,6 +337,8 @@ def recompute_achievements(course, user_p):
         earned.add("course_finisher")
 
     user_p["achievements"] = sorted(earned)
+    if username:
+        db_set_achievements(username, sorted(earned))
 
 
 def decorate_progress(course, user_p):

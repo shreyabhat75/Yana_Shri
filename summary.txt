@@ -1,0 +1,722 @@
+================================================================================
+                   YANA SHRI - CARNATIC VIOLIN LEARNING PLATFORM
+                           COMPLETE PROJECT SUMMARY
+================================================================================
+
+TABLE OF CONTENTS
+  1. PROJECT OVERVIEW
+  2. SYSTEM ARCHITECTURE
+  3. TECHNOLOGY STACK
+  4. FEATURES (with Advantages & Disadvantages)
+  5. ALGORITHMS USED
+  6. DATA FILES
+  7. API ENDPOINTS
+  8. FRONTEND COMPONENT HIERARCHY
+  9. KNOWN LIMITATIONS
+
+================================================================================
+1. PROJECT OVERVIEW
+================================================================================
+
+Yana Shri is a modular final-year engineering project that combines pitch analysis
+and NLP-based knowledge retrieval for Carnatic (South Indian classical) violin
+learning. It provides real-time swara (note) feedback, structured courses with
+video/quiz/practice modules, a RAG chatbot for answering Carnatic music questions,
+upload/analysis of practice recordings, and an admin panel for course management.
+
+The application is split into a Python/Flask backend (REST API on port 5000) and
+a React/Vite frontend (dev server on port 5173).
+
+================================================================================
+2. SYSTEM ARCHITECTURE
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                          FRONTEND (React + Vite + Tailwind)                 │
+│  Port 5173                                                                  │
+│                                                                             │
+│  ┌───────────┐  ┌──────────────┐  ┌────────────┐  ┌───────────────────┐   │
+│  │   Login   │  │  Dashboard   │  │  Courses   │  │   Practice        │   │
+│  │   Page    │  │  Page        │  │  Page      │  │   Page            │   │
+│  └───────────┘  └──────────────┘  └────────────┘  └───────────────────┘   │
+│  ┌───────────┐  ┌──────────────┐  ┌────────────┐  ┌───────────────────┐   │
+│  │ Analysis  │  │  Chatbot     │  │  Raga Mode │  │   Upload Lesson   │   │
+│  │   Page    │  │  Page        │  │  Page      │  │   Page            │   │
+│  └───────────┘  └──────────────┘  └────────────┘  └───────────────────┘   │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │                        Admin Courses Page                            │   │
+│  └──────────────────────────────────────────────────────────────────────┘   │
+│                                                                             │
+│  Shared: Sidebar, Shell (layout), ToastProvider, AuthProvider               │
+│  Services: api.js (Axios client to backend)                                │
+└──────────────────────────────┬──────────────────────────────────────────────┘
+                                │ HTTP (REST JSON)
+                                │
+┌──────────────────────────────▼──────────────────────────────────────────────┐
+│                         BACKEND (Flask + Python)                            │
+│  Port 5000                                                                  │
+│                                                                             │
+│  ┌───────────────┐  ┌──────────────────┐  ┌────────────────────────────┐   │
+│  │   api.py      │  │  chatbot.py      │  │  audio_processing.py       │   │
+│  │   (Flask API) │──│  (RAG Engine)    │  │  (Audio I/O, pitch detect) │   │
+│  └───────┬───────┘  └──────────────────┘  └────────────────────────────┘   │
+│          │                                                                  │
+│  ┌───────▼───────┐  ┌──────────────────┐  ┌────────────────────────────┐   │
+│  │ swara_detection│  │  evaluation.py  │  │  realtime.py               │   │
+│  │ (freq→swara)  │  │  (DTW scoring)  │  │  (mic recording/feedback)  │   │
+│  └───────────────┘  └──────────────────┘  └────────────────────────────┘   │
+│                                                                             │
+│  ┌───────────────┐  ┌──────────────────┐  ┌────────────────────────────┐   │
+│  │  courses.py   │  │  ragas.py        │  │  database.py               │   │
+│  │ (course mgmt) │  │ (raga data mgmt) │  │  (SQLite ORM)              │   │
+│  └───────────────┘  └──────────────────┘  └────────────────────────────┘   │
+│  ┌───────────────┐  ┌──────────────────┐                                    │
+│  │  env.py       │  │  utils.py        │                                    │
+│  │  (.env loader)│  │ (config/shared)  │                                    │
+│  └───────────────┘  └──────────────────┘                                    │
+│                                                                             │
+│  Data Store: SQLite (yana.db) + JSON (courses, ragas, quizzes)              │
+│  Vector Index: FAISS (Facebook AI Similarity Search)                        │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+================================================================================
+3. TECHNOLOGY STACK
+================================================================================
+
+BACKEND
+───────
+  Language:       Python 3.x
+  Web Framework:  Flask + flask-cors (CORS enabled for all origins)
+  Auth:           PyJWT (HS256, 24h expiry), google-auth (token verification)
+  Database:       SQLite3 (WAL mode, row factory)
+  Audio Analysis:
+    - librosa        Music/audio analysis (YIN pitch detection, audio loading)
+    - sounddevice    Real-time microphone recording
+    - moviepy        Video-to-audio extraction
+    - matplotlib     Pitch contour plot rendering (Agg backend, headless)
+  ML / AI:
+    - sentence-transformers    Text embeddings (all-MiniLM-L6-v2 model, 384-dim)
+    - faiss-cpu                Vector similarity search (IndexFlatIP)
+    - google-generativeai      Gemini API for RAG answer generation
+  Data:
+    - pypdf          PDF text extraction (replaces deprecated PyPDF2)
+    - python-dotenv  .env file loading
+  Numerical:       numpy
+
+FRONTEND
+───────
+  Language:       JavaScript (React 18)
+  Build Tool:     Vite
+  Auth:           @react-oauth/google (Google sign-in button)
+  Styling:        Tailwind CSS (custom theme with night/aurora/ember colors)
+  Animation:      framer-motion (page transitions, toast animations, wave)
+  Charts:         Recharts (pitch contour line charts)
+  HTTP Client:    Axios (JWT interceptor)
+  Icons:          lucide-react
+  Markdown:       react-markdown + remark-gfm (chatbot formatting)
+  UI Primitives:  @radix-ui/react-slot, class-variance-authority
+  Utilities:      clsx, tailwind-merge
+
+DATA STORAGE
+───────────
+  Backend:    SQLite (yana.db) for users, sessions, progress, achievements, calibrations
+              JSON files for static data:
+                - data/ragas.json, data/courses.json, data/quizzes.json
+                - backend/outputs/chatbot_chunks.json, chatbot_books.json
+  Vector:     FAISS index file (backend/outputs/chatbot.index)
+  Frontend:   localStorage (JWT token, user profile, Sa calibration)
+
+================================================================================
+4. FEATURES (with Advantages & Disadvantages)
+================================================================================
+
+FEATURE 1: SWARA (NOTE) DETECTION
+──────────────────────────────────
+Description: Converts raw audio frequencies to Carnatic swara labels (Sa, Ri, Ga,
+Ma, Pa, Dha, Ni) using Just Intonation frequency ratios relative to a tonic (Sa).
+
+Algorithm:
+  - YIN pitch detection (librosa) estimates fundamental frequency from audio
+  - Frequency ratio computed: ratio = detected_freq / sa_freq
+  - Nearest-neighbor assignment against 7 pre-defined ratios:
+      Sa=1.000, Ri=1.125, Ga=1.250, Ma=1.333,
+      Pa=1.500, Dha=1.667, Ni=1.875
+  - Octave disambiguation via log2 octave estimation (with_octave flag)
+  - Equal temperament mode via USE_EQUAL_TEMPERAMENT env var
+
+Where Used: swara_detection.py, realtime.py, api.py (/upload, /practice-step,
+/realtime, /raga-practice)
+
+Advantages:
+  + Simple, interpretable math (Just Intonation ratios)
+  + Works without any ML training data
+  + Fast (O(1) per frequency sample)
+  + Tonic-relative, so transposition-invariant across octaves
+  + Octave disambiguation prevents Ni/Sa misclassification
+
+Disadvantages:
+  - Fixed ratios assume Just Intonation; equal temperament needs opt-in env var
+  - Single-reference tonic; doesn't handle sliding tonic (sruti-bedam)
+  - YIN can be noisy on violin (wide vibrato, portamento)
+  - Threshold-based nearest neighbor can misclassify on boundary frequencies
+
+
+FEATURE 2: REAL-TIME PRACTICE FEEDBACK
+────────────────────────────────────────
+Description: Records live audio from microphone (via sounddevice), detects pitch,
+compares against target swara, and provides immediate "Correct/Too Sharp/Too Flat"
+feedback with a confidence score.
+
+Algorithm:
+  - record_audio(): sounddevice.rec() captures DURATION seconds at 22050 Hz
+  - detect_pitch(): librosa.yin → median pitch + stability score
+  - feedback_for_pitch(): freq_to_swara() check + deviation_ratio scoring
+  - Confidence = max(0, 1 - deviation_ratio × 6)
+  - Stability = max(0, 1 - std(pitch) / mean(pitch))
+
+Where Used: realtime.py, api.py (/practice-step, /realtime)
+
+Advantages:
+  + Immediate, low-latency feedback (no buffering)
+  + Works offline (no cloud API needed for detection)
+  + Per-swara accuracy tracking enables adaptive coaching
+  + Long-note mode (3s) for sustained gamaka practice
+
+Disadvantages:
+  - Requires microphone (not all setups have good quality)
+  - 2-second capture is short; advanced phrases need longer windows
+  - No noise filtering; background sounds affect detection
+  - Single-note only; cannot handle passages or multiple notes
+  - Confidence thresholds (0.62) are hardcoded, not user-adaptive
+
+
+FEATURE 3: DTW-BASED PERFORMANCE EVALUATION
+─────────────────────────────────────────────
+Description: After recording a sequence of swaras, compares the detected sequence
+against the expected sequence using Dynamic Time Warping (DTW). Produces an
+alignment cost, accuracy percentage, and categorical feedback label.
+
+Algorithm:
+  - swara_to_index(): map swara names to ordinal indices (Sa=0...Ni=6)
+  - dtw_distance(): O(n×m) DP matrix
+      cost[i,j] = |a[i] - b[j]|
+      dtw[i,j] = cost[i,j] + min(dtw[i-1,j], dtw[i,j-1], dtw[i-1,j-1])
+  - accuracy = max(0, 100 - (distance / len(detected) × 100))
+  - Feedback: ≥85 "Excellent", ≥70 "Good", ≥50 "Needs Practice", <50 "Poor"
+  - Optional cents-based perceptual distance (swara_to_cents())
+
+Where Used: evaluation.py, api.py (/upload)
+
+Advantages:
+  + DTW handles tempo variation (student plays faster/slower than reference)
+  + Alignment cost gives nuanced accuracy (not just binary correct/incorrect)
+  + No training data required
+  + Works with variable-length sequences
+  + Cents distance option provides perceptually meaningful cost
+
+Disadvantages:
+  - Cost function uses absolute index difference which doesn't reflect
+    actual auditory distance
+  - Normalization by detected length penalizes longer sequences
+  - No alignment path visualization provided to user
+  - O(n×m) complexity limits very long sequences
+  - Cannot detect wrong-order errors within same swara types
+
+
+FEATURE 4: RAG CHATBOT (Gemini + FAISS)
+─────────────────────────────────────────
+Description: Retrieval-Augmented Generation chatbot for answering Carnatic music
+questions from PDF textbooks. Extracts text from PDFs, chunks by paragraphs, builds
+a FAISS vector index, retrieves top-k diverse chunks via MMR, and generates answers
+using Google Gemini API with structured formatting.
+
+Algorithms:
+  - Paragraph-aware chunking: splits by double newlines, merges up to 500 words
+  - SentenceTransformer (all-MiniLM-L6-v2): 384-dim embeddings with normalization
+  - FAISS IndexFlatIP: inner product search (cosine similarity with normalized vecs)
+  - MMR diversity retrieval: penalizes chunks similar to already-selected ones,
+    lambda=0.3, k=6 (fetches 18 candidates, selects 6)
+  - Gemini API: expert prompt instructing source citation, detailed structure
+    temperature=0.15, maxOutputTokens=8192, fallback to flash-lite
+  - Fallback: extract_relevant_sentences() when Gemini unavailable
+    (scores sentences by query word overlap)
+
+Where Used: chatbot.py, api.py (/chat, /chat/status, /chat/rebuild)
+
+Advantages:
+  + Clean, detailed answers with bullet points and source citations
+  + MMR diversity prevents redundant/duplicate chunks
+  + Paragraph-aware chunking preserves semantic boundaries
+  + Larger context window (8000 chars) captures more material
+  + High token limit (8192) prevents truncation from Gemini thinking tokens
+  + Fallback extracts relevant sentences even without Gemini API key
+  + Index caching for fast startup
+
+Disadvantages:
+  - Requires Gemini API key for best results (fallback is extractive only)
+  - all-MiniLM-L6-v2 is a small embedding model; may miss nuanced musical terms
+  - No conversation memory; each question is independent
+  - PDF text extraction can miss tables, notation, diagrams
+  - Gemini API call adds latency (usually 1-3 seconds)
+
+
+FEATURE 5: STRUCTURED COURSES (Video + Quiz + Practice)
+─────────────────────────────────────────────────────────
+Description: Gamified course system with chapters, each containing:
+- Video lesson (hosted locally)
+- Quiz (MCQ, True/False, Match Swara, Raga questions)
+- Practice exercise (swara drills)
+- Progress tracking with unlock gating (must complete step N to unlock step N+1)
+- Achievement badges
+
+Algorithms:
+  - score_quiz(): per-question evaluation with 4 question-type handlers
+  - Chapter gating: step N completed → step N+1 unlocked
+  - Achievements: rule-based (chapter master, swara expert, quiz champion, etc.)
+  - Adaptive feedback: per-swara accuracy tracking → weakness identification
+
+Where Used: courses.py, api.py (/courses, /course/:id, /complete-video,
+/submit-quiz, /complete-practice, /progress, /achievements, /admin/courses/*)
+
+Advantages:
+  + Complete learning pipeline (watch → test → practice)
+  + Unlock gating ensures sequential learning
+  + Achievements provide motivation
+  + Quiz types cover multiple knowledge dimensions (recall, matching, application)
+  + Admin interface for course content management
+  + Progress persists across sessions via SQLite
+
+Disadvantages:
+  - Videos served directly from backend (no streaming optimization)
+  - No quiz randomization (same questions every attempt)
+  - No spaced repetition or adaptive difficulty
+  - No student analytics dashboard for instructors
+
+
+FEATURE 6: TONIC (SA) CALIBRATION
+───────────────────────────────────
+Description: Records a sustained note from the user's violin, estimates the
+fundamental frequency, and sets it as the tonic (Sa) reference for all subsequent
+swara detection.
+
+Algorithm:
+  - librosa.yin() on recorded audio
+  - RMS energy thresholding to detect silence
+  - Median of valid pitch values as the Sa estimate
+  - Stability = 1 - (std / mean)  (0-1 scale)
+  - Fallback to default SA_FREQ=220Hz if no usable pitch
+
+Where Used: swara_detection.py (detect_sa), api.py (/calibrate/sa, /calibrate/sa/save)
+
+Advantages:
+  + Adapts to any violin tuning (not fixed to A4=440)
+  + Median-based estimation is robust to outliers
+  + Cached in localStorage for persistence across sessions
+  + Manual override option for expert users
+
+Disadvantages:
+  - Requires user to play a clear sustained note (beginners struggle)
+  - Low stability warning may confuse users
+  - Default 220 Hz (A3) may not match all violins
+  - No visual feedback during calibration (user doesn't know when to stop)
+
+
+FEATURE 7: RAGA MODE
+─────────────────────
+Description: Practice within the constraints of a specific raga. Filters detected
+swaras against the raga's allowed set and flags out-of-bounds notes.
+
+Algorithm:
+  - pitch_to_swaras() with allowed_swaras filter: any swara not in the raga's
+    swara set is reported as None (out of bounds)
+  - Raga data loaded from ragas.json (name, type, arohana, avarohana, swaras)
+
+Where Used: ragas.py, api.py (/ragas, /raga-practice)
+
+Advantages:
+  + Teaches raga-specific note restrictions
+  + Visual display of raga structure (arohana/avarohana)
+  + Easy to add new ragas via JSON
+
+Disadvantages:
+  - Only checks note membership (not gamakas, phrases, or ornamentation)
+  - Raga data is basic (no pakad, no characteristic phrases, no sancharas)
+  - Raga entries extracted from books may have errors
+  - No melodic contour analysis
+
+
+FEATURE 8: AUDIO/VIDEO UPLOAD ANALYSIS
+────────────────────────────────────────
+Description: Upload a pre-recorded practice session (video or audio), extract
+audio, detect pitch, classify swaras, evaluate against a reference lesson, and
+display results including a pitch contour plot.
+
+Pipeline:
+  video → moviepy extract audio → librosa load → YIN pitch detect →
+  moving average smooth → pitch_to_swaras → summarize_swaras →
+  evaluate_performance (DTW) → save_pitch_plot (PNG)
+
+Where Used: audio_processing.py, api.py (/upload, /lessons/upload)
+
+Advantages:
+  + Supports multiple formats (MP4, WAV, MP3, MOV, AVI, M4A, FLAC, etc.)
+  + Full pipeline from upload to visualization
+  + Pitch contour plot gives visual feedback on intonation
+  + Swara summarization with minimum-run filtering reduces noise
+
+Disadvantages:
+  - Plot saved as static PNG (not interactive)
+  - No multi-track analysis (violin + tanpura accompaniment)
+  - Large video files may timeout on upload
+  - No caching; re-analyzes every upload
+  - Swara summarization threshold (min_run=3) may miss quick notes
+
+
+FEATURE 9: PRACTICE SESSION TRACKING
+──────────────────────────────────────
+Description: Manages practice sessions with step-by-step swara evaluation, retry
+counts, duration control, and adaptive feedback generation.
+
+Algorithm:
+  - Adaptive feedback: per-swara accuracy aggregated, weak swaras (accuracy < 70%)
+    identified (max 3), overall stability computed, recommendations generated
+  - Session results stored in SQLite (sessions table) with timestamps
+
+Where Used: api.py (/start-session, /practice-step, /save-session, /sessions)
+
+Advantages:
+  + Tracks per-swara performance over time
+  + Adaptive recommendations target specific weaknesses
+  + Full session history viewable on Dashboard
+  + Retries allow correction without penalty
+
+Disadvantages:
+  - No long-term progress trends or charts
+  - Recommendations are template-based (not ML-driven)
+  - Sessions are independent; no cumulative skill model
+  - Session results don't update course progress automatically
+
+
+FEATURE 10: AUTHENTICATION (Email + Google OAuth)
+──────────────────────────────────────────────────
+Description: Supports email/password registration and Google OAuth sign-in.
+Passwords hashed via werkzeug.security, JWT tokens for stateless auth.
+
+Algorithms:
+  - generate_password_hash() / check_password_hash() (werkzeug, scrypt)
+  - JWT with HS256, 24h expiry, username/email/name in payload
+  - Google ID token verification via google-auth library
+  - get_or_create_google_user(): finds by email or creates with auto-generated
+    username from email prefix
+
+Where Used: api.py (/register, /login, /auth/google), database.py
+
+Advantages:
+  + Secure password hashing (scrypt, not plaintext)
+  + JWT stateless auth with no server-side session storage
+  + Google OAuth provides frictionless sign-in
+  + Auto-migration of legacy plaintext passwords on first login
+  + Admin role with token_required/admin_required decorators
+
+Disadvantages:
+  - Requires Google Cloud Console setup for OAuth credentials
+  - JWT tokens cannot be revoked server-side (no blacklist)
+  - No email verification flow
+  - No password reset mechanism
+
+================================================================================
+5. ALGORITHMS USED (Detailed)
+================================================================================
+
+┌──────────────────────────┬──────────────────────┬────────────────────────────┐
+│ Algorithm                │ File(s)              │ Description                │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ YIN Pitch Detection      │ swara_detection.py,  │ Time-domain fundamental    │
+│                          │ audio_processing.py, │ frequency estimation.      │
+│                          │ realtime.py          │ Cumulative mean normalized │
+│                          │                      │ difference function finds  │
+│                          │                      │ smallest dip in [fmin,fmax]│
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Ratio-based Swara        │ swara_detection.py   │ freq/sa_freq compared to   │
+│ Classification           │                      │ 7 Just Intonation ratios;  │
+│                          │                      │ nearest-neighbor assignment│
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Moving Average Smoothing │ audio_processing.py  │ np.convolve with uniform   │
+│                          │                      │ kernel [1/5,1/5,...]       │
+│                          │                      │ reduces pitch-tracking     │
+│                          │                      │ jitter; NaN-preserving     │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Run-Length Encoding      │ audio_processing.py  │ Condenses swara sequence   │
+│ (Summarization)          │                      │ by requiring min_run (3)   │
+│                          │                      │ consecutive occurrences    │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Dynamic Time Warping     │ evaluation.py        │ O(n×m) DP alignment;       │
+│ (DTW)                    │                      │ absolute diff cost;         │
+│                          │                      │ accuracy = 100 - (cost/len │
+│                          │                      │ × 100); handles tempo var. │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Cents Distance           │ evaluation.py        │ Converts swara indices to  │
+│                          │                      │ cents relative to Sa;      │
+│                          │                      │ perceptual cost in DTW     │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Median-based Tonic       │ swara_detection.py   │ np.median of in-range,     │
+│ Estimation               │                      │ non-NaN YIN pitch values   │
+│                          │                      │ (robust to outliers)       │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ RMS Energy Thresholding  │ swara_detection.py   │ sqrt(mean(signal²)) vs     │
+│                          │                      │ threshold to detect silence │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Confidence Scoring       │ realtime.py          │ max(0, 1 - deviation_ratio │
+│                          │                      │ × 6); maps Hz deviation to │
+│                          │                      │ 0-1 confidence             │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Stability Scoring        │ realtime.py,         │ max(0, 1 - std/mean);      │
+│                          │ swara_detection.py   │ higher = more stable pitch │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ FAISS Inner Product      │ chatbot.py           │ IndexFlatIP with normalized│
+│ Similarity Search        │                      │ embeddings = cosine sim;   │
+│                          │                      │ fetches 18 candidates      │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ MMR Diversity Retrieval  │ chatbot.py           │ Maximum Marginal Relevance │
+│                          │                      │ penalizes chunks similar   │
+│                          │                      │ to already selected;       │
+│                          │                      │ lambda=0.3, selects 6/18   │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Paragraph-aware Chunking │ chatbot.py           │ Splits on double newlines; │
+│                          │                      │ merges paragraphs up to    │
+│                          │                      │ 500 words with 50 overlap  │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Relevant Sentence        │ api.py               │ Splits text into sentences,│
+│ Extraction (Fallback)    │                      │ scores by query word       │
+│                          │                      │ overlap, returns top N     │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Gemini Answer Generation │ chatbot.py           │ Prompt-templated with      │
+│                          │                      │ source citation rules;     │
+│                          │                      │ temp=0.15, max=8192 tokens │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ JWT Token Auth           │ api.py               │ HS256, 24h expiry;         │
+│                          │                      │ make_token / decode_token; │
+│                          │                      │ @token_required decorator  │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Google ID Token Verify   │ api.py               │ google.oauth2.id_token     │
+│                          │                      │ verify_oauth2_token with   │
+│                          │                      │ configured GOOGLE_CLIENT_ID│
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Noise Gate Filter        │ swara_detection.py   │ Removes low-energy frames  │
+│                          │                      │ below RMS threshold to     │
+│                          │                      │ reduce noise artifacts     │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Onset Detection          │ audio_processing.py  │ librosa onset detection    │
+│                          │                      │ + segment_by_onset() for   │
+│                          │                      │ note-by-note analysis      │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Password Hashing         │ api.py, database.py  │ werkzeug.security          │
+│                          │                      │ generate/check password    │
+│                          │                      │ with scrypt; legacy        │
+│                          │                      │ plaintext auto-migrated    │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Keyword Fallback         │ api.py               │ Counts query word overlap  │
+│ Matching                 │                      │ with text chunks for       │
+│                          │                      │ simple retrieval           │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Adaptive Feedback        │ api.py               │ Per-swara accuracy         │
+│ Generation               │                      │ aggregation; weakness      │
+│                          │                      │ identification (<70%);     │
+│                          │                      │ template-based coaching    │
+├──────────────────────────┼──────────────────────┼────────────────────────────┤
+│ Achievement System       │ courses.py           │ Rule-based badge earning   │
+│                          │                      │ (chapter_master_N,         │
+│                          │                      │ swara_expert, quiz_champ,  │
+│                          │                      │ consistent_learner,        │
+│                          │                      │ course_finisher)           │
+└──────────────────────────┴──────────────────────┴────────────────────────────┘
+
+================================================================================
+6. DATA FILES
+================================================================================
+
+data/
+  ragas.json           - Raga definitions (name, swaras, type, arohana/avarohana)
+  courses.json         - Course structure (chapters, quizzes, practice specs)
+  quizzes.json         - Quiz questions (separated from courses for independent load)
+  carnatic_book1.pdf    - Primary Carnatic music PDF textbook
+
+backend/
+  .env                 - Backend env vars (GOOGLE_CLIENT_ID, GEMINI_API_KEY, JWT_SECRET)
+
+backend/outputs/
+  yana.db              - SQLite database (users, sessions, progress, achievements, calibrations)
+  chatbot.index        - FAISS vector index (binary)
+  chatbot_chunks.json  - Chunked text with metadata for RAG
+  chatbot_books.json   - List of indexed PDF paths
+
+frontend/
+  .env                 - Frontend env vars (VITE_API_URL, VITE_GOOGLE_CLIENT_ID)
+
+================================================================================
+7. API ENDPOINTS
+================================================================================
+
+Health & System
+  GET  /health                       Backend liveness check
+
+Authentication
+  POST /register                     Register new user (email, password, name)
+  POST /login                        Login with email or username + password
+  POST /auth/google                  Google OAuth sign-in (credential token)
+
+Swara Practice
+  POST /upload                       Upload audio/video for analysis
+  GET  /realtime                     Single real-time swara feedback
+  POST /start-session                Begin a practice session
+  POST /practice-step                Evaluate one swara in session
+  POST /save-session                 Save completed session
+  GET  /sessions                     List all sessions
+
+Sa Calibration
+  POST /calibrate/sa                 Detect Sa from microphone
+  GET  /calibrate/sa                 Get latest calibration
+  POST /calibrate/sa/save            Save calibration
+
+Raga
+  GET  /ragas                        List all ragas
+  POST /raga-practice                Practice a swara in raga context
+
+Chatbot
+  POST /chat                         Ask a question (returns Gemini or fallback answer)
+  GET  /chat/status                  Check index readiness
+  POST /chat/rebuild                 Force rebuild index
+
+Lessons
+  POST /lessons/upload               Upload tutorial as lesson
+  GET  /lessons                      List uploaded lessons
+
+Courses
+  GET  /courses                      List course structure + user progress
+  GET  /course/:chapter_id           Get chapter details (quiz sans answers)
+  POST /complete-video               Mark video watched
+  POST /submit-quiz                  Submit quiz for scoring
+  POST /complete-practice            Mark practice complete
+  GET  /progress                     Get user progress
+  GET  /achievements                 Get earned achievements
+  GET  /uploads/course_videos/:file  Serve course video files
+
+Admin (JWT + admin role required)
+  GET  /admin/courses                List all chapters (with answers)
+  POST /admin/courses/upload-video   Upload chapter video
+  POST /admin/courses/upsert-chapter Create/update chapter
+  POST /admin/courses/delete-chapter Delete chapter
+
+================================================================================
+8. FRONTEND COMPONENT HIERARCHY
+================================================================================
+
+BrowserRouter
+└── App
+    └── ToastProvider
+        └── AuthProvider (React Context)
+            └── Shell
+                ├── Sidebar (if logged in)
+                │    ├── Logo (gradient "Yana Shri")
+                │    ├── Nav Links (NavLink active styling)
+                │    └── Tip of the day
+                ├── User info + Logout button
+                ├── ThemeToggle (dark/light mode)
+                ├── Backend Connected/Offline indicator
+                └── motion.div (fade+slide animation)
+                    └── Routes
+                        ├── /login → Login
+                        │    ├── Email/Username + Password inputs
+                        │    ├── Name input (registration mode)
+                        │    ├── Login/Register toggle
+                        │    └── Google Sign-In button (if client ID configured)
+                        ├── / → Dashboard
+                        │    ├── StatCards (accuracy, weak swaras, stability)
+                        │    ├── Course Progress (completion bar, chapter status)
+                        │    ├── Achievements (badges grid)
+                        │    ├── Quick Actions (nav buttons)
+                        │    ├── Recommendations (coaching tips)
+                        │    └── Practice Log (last 5 sessions)
+                        ├── /courses → CoursesPage
+                        │    └── Chapter cards (grid, status badges, lock logic)
+                        ├── /courses/:chapterId → ChapterPage
+                        │    ├── Step 1: Video (player + completion)
+                        │    ├── Step 2: Quiz (question types + scoring)
+                        │    └── Step 3: Practice (swara drills + feedback)
+                        ├── /practice → Practice
+                        │    ├── Calibration Modal (record + confirm)
+                        │    ├── Target swara display
+                        │    ├── Feedback badge (Correct/Sharp/Flat)
+                        │    ├── Animated Wave (during recording)
+                        │    └── Stats (confidence, stability, retries)
+                        ├── /analysis → Analysis
+                        │    ├── File upload
+                        │    ├── Pitch Contour Chart (Recharts)
+                        │    ├── Swara sequence badges
+                        │    └── Accuracy display
+                        ├── /upload-lesson → UploadLesson
+                        │    ├── Upload form (file + name + raga)
+                        │    └── Existing lessons list
+                        ├── /raga → RagaMode
+                        │    ├── Raga selector
+                        │    ├── Raga info display
+                        │    └── Practice result cards
+                        ├── /chatbot → Chatbot
+                        │    ├── Suggested questions (clickable chips)
+                        │    ├── Chat message area
+                        │    │    ├── User messages (plain text)
+                        │    │    └── Assistant messages (markdown rendered)
+                        │    ├── Source citations (book/page pills)
+                        │    ├── Index status bar + Rebuild button
+                        │    └── Loading indicator (animated dots)
+                        └── /admin/courses → AdminCoursesPage
+                             ├── Chapters list (edit/delete)
+                             ├── Chapter form (ID, title, summary, video)
+                             ├── Quiz builder (dynamic add/remove questions)
+                             └── Practice section
+
+================================================================================
+9. KNOWN LIMITATIONS & RISKS
+================================================================================
+
+SECURITY
+  + Passwords hashed with scrypt (werkzeug.security)
+  + JWT tokens with HS256, 24h expiry
+  + Admin routes protected by @admin_required decorator
+  - No email verification flow
+  - No password reset mechanism
+  - JWT tokens cannot be revoked server-side
+
+SCALABILITY
+  - SQLite has limited concurrent write capacity
+  - FAISS index rebuilt in-process (memory-heavy for large PDFs)
+  - No caching layer (every request re-computes or re-reads files)
+  - No connection pooling for database
+
+AUDIO
+  - YIN pitch detection can be noisy on violin (wide vibrato, slides)
+  - No noise reduction or filtering beyond basic noise gate
+  - Fixed sample rate (22050 Hz) may miss high harmonics
+  - Microphone latency varies by system
+
+MUSICAL ACCURACY
+  - Just Intonation ratios don't match all Carnatic tuning practices
+  - No gamaka (ornamentation) detection
+  - No tala (rhythm) analysis
+  - No multi-note passage analysis
+
+ROBUSTNESS
+  - No comprehensive error handling for API failures
+  - Frontend assumes backend is at 127.0.0.1:5000 (configurable via .env)
+  - Chatbot requires PDF text extraction quality (tables/diagrams may be lost)
+  - Course video filenames hardcoded in courses.json
+
+TESTING
+  - 3 test files with limited coverage (19 tests)
+  - No frontend tests
+  - No integration tests
+  - Test data depends on actual PDF files existing
+
+================================================================================
+END OF SUMMARY
+================================================================================

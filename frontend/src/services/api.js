@@ -1,8 +1,20 @@
 import axios from "axios";
 
+const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:5000";
+
 const api = axios.create({
-  baseURL: "http://127.0.0.1:5000",
+  baseURL: API_BASE,
   timeout: 20000,
+});
+
+api.interceptors.request.use((config) => {
+  try {
+    const raw = localStorage.getItem("yana_token");
+    if (raw) {
+      config.headers.Authorization = `Bearer ${raw}`;
+    }
+  } catch (_) {}
+  return config;
 });
 
 export const uploadPractice = async (file) => {
@@ -66,7 +78,7 @@ export const getLatestCalibration = async () => {
 
 const withUser = (payload = {}) => {
   try {
-    const userRaw = localStorage.getItem("user");
+    const userRaw = localStorage.getItem("yana_user") || localStorage.getItem("user");
     if (!userRaw) return payload;
     try {
       const user = JSON.parse(userRaw);
@@ -176,21 +188,59 @@ export const fetchSessions = async () => {
 };
 
 export const registerUser = async (payload) => {
-  console.log("POST /register");
   const response = await api.post("/register", payload, {
     headers: { "Content-Type": "application/json" },
   });
-  console.log("/register response", response.data);
-  return response.data;
+  const data = response.data;
+  if (data.token) {
+    localStorage.setItem("yana_token", data.token);
+    localStorage.setItem("yana_user", JSON.stringify({
+      username: data.username,
+      email: data.email,
+      name: data.name,
+    }));
+  }
+  return data;
 };
 
 export const loginUser = async (payload) => {
-  console.log("POST /login");
   const response = await api.post("/login", payload, {
     headers: { "Content-Type": "application/json" },
   });
-  console.log("/login response", response.data);
-  return response.data;
+  const data = response.data;
+  if (data.token) {
+    localStorage.setItem("yana_token", data.token);
+    localStorage.setItem("yana_user", JSON.stringify({
+      username: data.username,
+      email: data.email,
+      name: data.name,
+      avatar_url: data.avatar_url,
+    }));
+  }
+  return data;
+};
+
+export const googleAuth = async (credential) => {
+  const response = await api.post("/auth/google", { credential }, {
+    headers: { "Content-Type": "application/json" },
+  });
+  const data = response.data;
+  if (data.token) {
+    localStorage.setItem("yana_token", data.token);
+    localStorage.setItem("yana_user", JSON.stringify({
+      username: data.username,
+      email: data.email,
+      name: data.name,
+      avatar_url: data.avatar_url,
+    }));
+  }
+  return data;
+};
+
+export const logout = () => {
+  localStorage.removeItem("yana_token");
+  localStorage.removeItem("yana_user");
+  localStorage.removeItem("user");
 };
 
 export const askChatbot = async (message) => {

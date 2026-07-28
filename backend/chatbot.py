@@ -13,7 +13,11 @@ if BACKEND_DIR not in sys.path:
 
 import numpy as np
 import faiss
-from PyPDF2 import PdfReader
+
+try:
+    from pypdf import PdfReader
+except ImportError:
+    from PyPDF2 import PdfReader
 
 from env import load_env
 
@@ -36,8 +40,10 @@ def clean_text(text):
     text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", " ", text)
     text = text.replace("\r", "\n")
     text = re.sub(r"-\n", "", text)
-    text = re.sub(r"\n+", "\n", text)
-    text = re.sub(r"\s+", " ", text)
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    text = re.sub(r"(?<!\n)\n(?!\n)", " ", text)
+    text = re.sub(r"\s{2,}", " ", text)
     return text.strip()
 
 
@@ -50,26 +56,42 @@ def load_pdf_pages(path):
     return pages
 
 
-def chunk_pages(pages, chunk_size=200, overlap=40):
+def chunk_pages(pages, chunk_size=500, overlap=50):
     chunks = []
     for entry in pages:
-        words = entry["text"].split()
-        if not words:
+        paragraphs = re.split(r"\n\s*\n", entry["text"])
+        paragraphs = [p.strip() for p in paragraphs if p.strip()]
+        if not paragraphs:
             continue
-        step = max(1, chunk_size - overlap)
-        for i in range(0, len(words), step):
-            piece = " ".join(words[i : i + chunk_size]).strip()
-            if piece:
-                chunks.append(
-                    {
-                        "page": entry["page"],
-                        "text": piece,
-                    }
-                )
+        buffer = []
+        buffer_len = 0
+        for para in paragraphs:
+            para_words = len(para.split())
+            if buffer_len + para_words <= chunk_size:
+                buffer.append(para)
+                buffer_len += para_words
+            else:
+                if buffer:
+                    text = "\n\n".join(buffer)
+                    chunks.append({"page": entry["page"], "text": text})
+                if para_words > chunk_size:
+                    words = para.split()
+                    step = max(1, chunk_size - overlap)
+                    for i in range(0, len(words), step):
+                        piece = " ".join(words[i : i + chunk_size])
+                        if piece.strip():
+                            chunks.append({"page": entry["page"], "text": piece.strip()})
+                    buffer = []
+                    buffer_len = 0
+                else:
+                    buffer = [para]
+                    buffer_len = para_words
+        if buffer:
+            chunks.append({"page": entry["page"], "text": "\n\n".join(buffer)})
     return chunks
 
 
-def build_chunks_for_book(path, chunk_size=200, overlap=40):
+def build_chunks_for_book(path, chunk_size=500, overlap=50):
     pages = load_pdf_pages(path)
     raw_chunks = chunk_pages(pages, chunk_size=chunk_size, overlap=overlap)
     book = book_display_name(path)
@@ -87,87 +109,141 @@ def build_index(chunks, model):
         texts, show_progress_bar=False, normalize_embeddings=True
     )
     embeddings = np.array(embeddings, dtype=np.float32)
-
     dimension = embeddings.shape[1]
     index = faiss.IndexFlatIP(dimension)
     index.add(embeddings)
     return index
 
 
-def retrieve(question, model, index, chunks, k=4):
+def retrieve(question, model, index, chunks, k=6, diversity_lambda=0.3):
     if not chunks or index is None:
         return []
     query_embedding = model.encode([question], normalize_embeddings=True)
     query_embedding = np.array(query_embedding, dtype=np.float32)
-    _, indices = index.search(query_embedding, k)
-    return [chunks[i] for i in indices[0] if 0 <= i < len(chunks)]
+    initial_k = min(k * 3, len(chunks))
+    scores, indices = index.search(query_embedding, initial_k)
+    idx_list = indices[0].tolist()
+    score_list = scores[0].tolist()
+    valid = [(i, s) for i, s in zip(idx_list, score_list) if 0 <= i < len(chunks)]
+    if not valid:
+        return []
+    if diversity_lambda <= 0 or len(valid) <= k:
+        return [chunks[i] for i, _ in valid[:k]]
+    selected_idxs = [valid[0][0]]
+    candidate_texts = [chunks[i]["text"] for i, _ in valid[1:]]
+    candidate_idxs = [i for i, _ in valid[1:]]
+    candidate_embs = model.encode(candidate_texts, normalize_embeddings=True)
+    candidate_embs = np.array(candidate_embs, dtype=np.float32)
+    query_vec = query_embedding[0]
+    for _ in range(1, min(k, len(valid))):
+        if len(candidate_idxs) == 0:
+            break
+        selected_texts = [chunks[i]["text"] for i in selected_idxs]
+        if selected_texts:
+            selected_embs = model.encode(selected_texts, normalize_embeddings=True)
+            selected_embs = np.array(selected_embs, dtype=np.float32)
+            max_sim_to_selected = np.max(
+                candidate_embs @ selected_embs.T, axis=1
+            )
+        else:
+            max_sim_to_selected = np.zeros(len(candidate_idxs))
+        mmr_scores = np.array([s for _, s in valid if _ in candidate_idxs]) - diversity_lambda * max_sim_to_selected
+        best_pos = int(np.argmax(mmr_scores))
+        selected_idxs.append(candidate_idxs[best_pos])
+        candidate_idxs.pop(best_pos)
+        candidate_embs = np.delete(candidate_embs, best_pos, axis=0)
+    return [chunks[i] for i in selected_idxs]
 
 
-def clip_text(text, max_chars=4000):
+def clip_text(text, max_chars=8000):
     if len(text) <= max_chars:
         return text
-    return text[:max_chars]
+    paragraphs = text.split("\n\n")
+    result = []
+    total = 0
+    for para in paragraphs:
+        if total + len(para) + 2 <= max_chars:
+            result.append(para)
+            total += len(para) + 2
+        else:
+            remaining = max_chars - total
+            if remaining > 200:
+                result.append(para[:remaining])
+            break
+    return "\n\n".join(result)
 
 
 def build_prompt(question, context):
     return (
-        "You are a helpful tutor for Carnatic (South Indian classical) music and violin. "
-        "Use the CONTEXT below to answer the QUESTION. "
-        "If the answer is fully covered by the context, give a clear, well-structured answer. "
-        "If the context only partially covers the question, answer what you can and note what is missing. "
-        "If the context is unrelated, briefly say you could not find the topic in the provided book excerpts. "
-        "Keep the answer under 8 sentences unless more detail is clearly needed.\n\n"
+        "You are an expert Carnatic (South Indian classical) music and violin tutor. "
+        "Answer the QUESTION using ONLY the CONTEXT provided below.\n\n"
+        "RULES:\n"
+        "- Give detailed, well-structured answers. Use bullet points or numbered steps where helpful.\n"
+        "- If the context fully answers the question, provide a thorough explanation.\n"
+        "- Always cite the source at the end using the format: [Source: Book Name, p. X]\n"
+        "- If NO source is cited for a claim, prefix with \"Based on general knowledge: \"\n"
+        "- If the context is completely unrelated, say \"I could not find this topic in the provided materials.\"\n"
+        "- Do NOT make up information that is not in the context.\n"
+        "- Use musical terminology correctly (swara, raga, tala, shruti, etc.).\n\n"
         f"CONTEXT:\n{context}\n\nQUESTION: {question}\nANSWER:"
     )
 
 
-def generate_gemini_answer(question, context, api_key, model_name="gemini-2.5-flash-lite"):
+def generate_gemini_answer(question, context, api_key, model_name="gemini-2.5-flash"):
     if not api_key:
         return None
 
     prompt = build_prompt(question, clip_text(context))
     print(f"[gemini] generating answer with {model_name} (ctx={len(context)} chars)")
-    url = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{model_name}:generateContent?key={api_key}"
-    )
-    body = {
-        "contents": [
-            {
-                "role": "user",
-                "parts": [{"text": prompt}],
-            }
-        ],
-        "generationConfig": {
-            "temperature": 0.2,
-            "maxOutputTokens": 512,
-        },
-    }
 
-    data = json.dumps(body).encode("utf-8")
-    request = urllib.request.Request(
-        url, data=data, headers={"Content-Type": "application/json"}
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=45) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")
-        print(f"[gemini] HTTP {exc.code}: {detail[:200]}")
-        return None
-    except Exception as exc:
-        print(f"[gemini] error: {exc}")
-        return None
+    for attempt_model in [model_name, "gemini-2.5-flash-lite"]:
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{attempt_model}:generateContent?key={api_key}"
+        )
+        body = {
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [{"text": prompt}],
+                }
+            ],
+            "generationConfig": {
+                "temperature": 0.15,
+                "maxOutputTokens": 8192,
+                "topP": 0.95,
+            },
+        }
 
-    candidates = payload.get("candidates") or []
-    if not candidates:
-        return None
+        data = json.dumps(body).encode("utf-8")
+        request = urllib.request.Request(
+            url, data=data, headers={"Content-Type": "application/json"}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            print(f"[gemini] HTTP {exc.code} on {attempt_model}: {detail[:200]}")
+            if attempt_model == model_name:
+                continue
+            return None
+        except Exception as exc:
+            print(f"[gemini] error on {attempt_model}: {exc}")
+            if attempt_model == model_name:
+                continue
+            return None
 
-    parts = candidates[0].get("content", {}).get("parts", [])
-    if not parts:
-        return None
-
-    return parts[0].get("text")
+        candidates = payload.get("candidates") or []
+        if candidates:
+            parts = candidates[0].get("content", {}).get("parts", [])
+            if parts:
+                text = parts[0].get("text")
+                if text:
+                    return text
+        if attempt_model == model_name:
+            continue
+    return None
 
 
 def save_chunks(path, chunks):

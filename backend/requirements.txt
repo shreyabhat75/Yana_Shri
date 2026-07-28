@@ -5,10 +5,12 @@ moviepy
 sounddevice
 sentence-transformers
 faiss-cpu
-PyPDF2
+pypdf
 Flask
 flask-cors
 python-dotenv
+PyJWT
+google-auth
 
 # Test
 pytest

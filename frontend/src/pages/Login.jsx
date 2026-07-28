@@ -2,42 +2,67 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import { Button } from "../components/ui/button.jsx";
 import { Card, CardContent } from "../components/ui/card.jsx";
-import { loginUser, registerUser } from "../services/api";
+import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../components/ToastProvider.jsx";
 import { useNavigate } from "react-router-dom";
+import { GoogleOAuthProvider, GoogleLogin } from "@react-oauth/google";
+
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 
 const Login = () => {
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [isRegister, setIsRegister] = useState(false);
   const [loading, setLoading] = useState(false);
+  const { login, register, googleLogin } = useAuth();
   const { notify } = useToast();
   const navigate = useNavigate();
 
-  const handleLogin = async () => {
+  const handleEmailAuth = async () => {
+    if (!email || !password) {
+      notify("Email/username and password required");
+      return;
+    }
     setLoading(true);
     try {
-      const data = await loginUser({ username, password });
-      const resolvedUsername = data.username || username;
-      localStorage.setItem("user", JSON.stringify({ username: resolvedUsername }));
-      notify("Login successful");
+      if (isRegister) {
+        if (!name) {
+          notify("Name is required for registration");
+          setLoading(false);
+          return;
+        }
+        await register({ email, password, name });
+        notify("Registered successfully!");
+      } else {
+        await login({ login: email, password });
+        notify("Login successful");
+      }
       navigate("/");
     } catch (error) {
-      notify("Invalid credentials");
+      const msg = error?.response?.data?.error || (isRegister ? "Registration failed" : "Invalid credentials");
+      notify(msg);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleRegister = async () => {
+  const handleGoogleSuccess = async (credentialResponse) => {
     setLoading(true);
     try {
-      const data = await registerUser({ username, password });
-      notify(data.message || "Registration complete. Please login.");
+      await googleLogin(credentialResponse.credential);
+      notify("Google sign-in successful");
+      navigate("/");
     } catch (error) {
-      notify("Registration failed");
+      const msg = error?.response?.data?.error || "Google sign-in failed";
+      notify(msg);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleGoogleError = () => {
+    notify("Google sign-in failed");
   };
 
   return (
@@ -56,13 +81,22 @@ const Login = () => {
               </span>
             </h2>
             <p className="text-sm text-white/60">
-              Your Carnatic Violin Companion 🎻
+              Your Carnatic Violin Companion
             </p>
           </div>
+
+          {isRegister && (
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Full Name"
+              className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white"
+            />
+          )}
           <input
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
-            placeholder="Username"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="Email or Username"
             className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white"
           />
           <input
@@ -73,18 +107,45 @@ const Login = () => {
             className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white"
           />
           <div className="flex gap-3">
-            <Button onClick={handleLogin} disabled={loading} className="flex-1">
-              {loading ? "Please wait" : "Login"}
+            <Button onClick={handleEmailAuth} disabled={loading} className="flex-1">
+              {loading ? "Please wait" : isRegister ? "Register" : "Login"}
             </Button>
             <Button
               variant="secondary"
-              onClick={handleRegister}
+              onClick={() => setIsRegister(!isRegister)}
               disabled={loading}
               className="flex-1"
             >
-              Register
+              {isRegister ? "Back to Login" : "Register"}
             </Button>
           </div>
+
+          {GOOGLE_CLIENT_ID && (
+            <>
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-white/10" />
+                </div>
+                <div className="relative flex justify-center text-xs">
+                  <span className="bg-[#0f0f1a] px-2 text-white/40">
+                    Or continue with
+                  </span>
+                </div>
+              </div>
+              <div className="flex justify-center">
+                <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+                  <GoogleLogin
+                    onSuccess={handleGoogleSuccess}
+                    onError={handleGoogleError}
+                    theme="filled_black"
+                    size="large"
+                    shape="pill"
+                    text="signin_with"
+                  />
+                </GoogleOAuthProvider>
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
     </motion.div>

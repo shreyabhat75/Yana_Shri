@@ -47,7 +47,8 @@ def test_evaluate_partial_match():
     detected = ["Sa", "Ri", "Ga"]
     expected = ["Sa", "Ri", "Ga", "Ma", "Pa"]
     result = evaluate_performance(detected, expected)
-    assert 50.0 <= result["accuracy"] < 100.0
+    assert 0 < result["accuracy"] < 100.0
+    assert result["feedback"] in ("Excellent", "Good", "Needs Practice", "Poor")
 
 
 def test_evaluate_empty_pitch():

@@ -8,12 +8,13 @@ __pycache__/
 # Backend runtime artifacts
 backend/outputs/upload_*
 backend/outputs/uploaded_audio.wav
-backend/outputs/sessions.json
-backend/outputs/users.json
 backend/outputs/chatbot.index
 backend/outputs/chatbot_chunks.json
 backend/outputs/chatbot_books.json
 backend/outputs/pitch_plot.png
+backend/outputs/yana.db
+backend/outputs/yana.db-wal
+backend/outputs/yana.db-shm
 
 # Extracted data (regeneratable)
 data/extracted_lessons/*

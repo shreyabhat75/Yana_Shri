@@ -5,16 +5,14 @@ const useChat = () => {
   const [messages, setMessages] = useState([
     {
       role: "assistant",
-      content: "Ask me anything about Carnatic violin.",
+      content: "Welcome to the Carnatic Music Knowledge Assistant! I can help you with raga theory, violin techniques, swara practice, and more. Pick a question below or type your own.",
       sources: [],
     },
   ]);
   const [loading, setLoading] = useState(false);
 
   const sendMessage = async (content) => {
-    if (!content.trim()) {
-      return;
-    }
+    if (!content.trim()) return;
 
     const nextMessages = [...messages, { role: "user", content }];
     setMessages(nextMessages);
@@ -36,7 +34,7 @@ const useChat = () => {
         ...prev,
         {
           role: "assistant",
-          content: "Backend offline.",
+          content: "Backend offline. Please make sure the server is running.",
           sources: [],
         },
       ]);

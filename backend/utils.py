@@ -29,6 +29,18 @@ SWARA_RATIOS = {
 
 SWARA_ORDER = list(SWARA_RATIOS.keys())
 
+ET_RATIOS = {
+    "Sa": 1.0,
+    "Ri": 2 ** (2 / 12),
+    "Ga": 2 ** (4 / 12),
+    "Ma": 2 ** (5 / 12),
+    "Pa": 2 ** (7 / 12),
+    "Dha": 2 ** (9 / 12),
+    "Ni": 2 ** (11 / 12),
+}
+
+USE_EQUAL_TEMPERAMENT = os.getenv("YANA_USE_ET", "false").lower() in ("true", "1", "yes")
+
 LESSONS = {
     "lesson1": ["Sa", "Ri", "Ga", "Ma", "Pa"],
     "lesson2": ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni"],

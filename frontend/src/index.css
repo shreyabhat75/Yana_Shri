@@ -6,9 +6,28 @@ html {
   scroll-behavior: smooth;
 }
 
+.light body,
+body.light {
+  @apply bg-gray-50 text-gray-900 font-body;
+}
+
+.dark body,
+body.dark {
+  @apply bg-night-950 text-white;
+}
+
 body {
   @apply bg-night-950 text-white font-body;
   min-height: 100vh;
+  transition: background-color 0.3s, color 0.3s;
+}
+
+.light .card-translucent {
+  @apply bg-white/80 border-gray-200;
+}
+
+.dark .card-translucent {
+  @apply bg-white/5 border-white/10;
 }
 
 * {
@@ -16,11 +35,18 @@ body {
   scrollbar-color: #3b3b52 transparent;
 }
 
+.light * {
+  scrollbar-color: #d1d5db transparent;
+}
+
 *::-webkit-scrollbar {
   width: 8px;
 }
 
 *::-webkit-scrollbar-thumb {
-  background: #3b3b52;
-  border-radius: 999px;
+  @apply bg-night-800 rounded-full;
+}
+
+.light *::-webkit-scrollbar-thumb {
+  @apply bg-gray-300;
 }

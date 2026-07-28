@@ -1,115 +1,38 @@
 {
   "Mohanam": {
-    "swaras": [
-      "Sa",
-      "Ri",
-      "Ga",
-      "Pa",
-      "Dha"
-    ],
+    "swaras": ["Sa", "Ri", "Ga", "Pa", "Dha"],
     "type": "Audava",
     "arohana": "Sa Ri Ga Pa Dha Sa",
     "avarohana": "Sa Dha Pa Ga Ri Sa"
   },
   "Shankarabharanam": {
-    "swaras": [
-      "Sa",
-      "Ri",
-      "Ga",
-      "Ma",
-      "Pa",
-      "Dha",
-      "Ni"
-    ],
+    "swaras": ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni"],
     "type": "Sampurna",
     "arohana": "Sa Ri Ga Ma Pa Dha Ni Sa",
     "avarohana": "Sa Ni Dha Pa Ma Ga Ri Sa"
   },
   "Kalyani": {
-    "swaras": [
-      "Sa",
-      "Ri",
-      "Ga",
-      "Ma",
-      "Pa",
-      "Dha",
-      "Ni"
-    ],
+    "swaras": ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni"],
     "type": "Sampurna",
     "arohana": "Sa Ri Ga Ma Pa Dha Ni Sa",
     "avarohana": "Sa Ni Dha Pa Ma Ga Ri Sa"
   },
   "Hamsadhwani": {
-    "swaras": [
-      "Sa",
-      "Ri",
-      "Ga",
-      "Pa",
-      "Ni"
-    ],
+    "swaras": ["Sa", "Ri", "Ga", "Pa", "Ni"],
     "type": "Audava",
-    "arohana": "s r g p n s",
-    "avarohana": "s n p g r s",
-    "prati_ma_freq": null,
-    "citation": null,
-    "page": 57
+    "arohana": "Sa Ri Ga Pa Ni Sa",
+    "avarohana": "Sa Ni Pa Ga Ri Sa"
   },
   "Malahari": {
-    "swaras": [
-      "Ri",
-      "Ga",
-      "Ma",
-      "Pa",
-      "Dha"
-    ],
-    "type": "Unknown",
-    "arohana": "s r m p d s",
-    "avarohana": "s d p m g r s",
-    "prati_ma_freq": null,
-    "citation": null,
-    "page": 12
+    "swaras": ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha"],
+    "type": "Audava",
+    "arohana": "Sa Ri Ma Pa Dha Sa",
+    "avarohana": "Sa Dha Pa Ma Ga Ri Sa"
   },
   "Mayamalavagowla": {
-    "swaras": [
-      "Sa",
-      "Pa"
-    ],
+    "swaras": ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni"],
     "type": "Sampurna",
-    "arohana": "s r1 g3 m1 p d1 n3 s",
-    "avarohana": "S n3 d1 p m1 g3 r1 s",
-    "prati_ma_freq": null,
-    "citation": null,
-    "page": 46
-  },
-  "Mayamalavagaula": {
-    "swaras": [
-      "Sa",
-      "Ri",
-      "Ga",
-      "Ma",
-      "Pa",
-      "Dha",
-      "Ni"
-    ],
-    "type": "Sampurna",
-    "arohana": null,
-    "avarohana": null,
-    "prati_ma_freq": null,
-    "citation": null,
-    "page": 58
-  },
-  "Mayamalava gaula": {
-    "swaras": [
-      "Ga",
-      "Ma",
-      "Pa",
-      "Dha"
-    ],
-    "type": "Audava \u2013 Shadava",
-    "arohana": null,
-    "avarohana": null,
-    "prati_ma_freq": null,
-    "citation": null,
-    "page": 59
+    "arohana": "Sa Ri Ga Ma Pa Dha Ni Sa",
+    "avarohana": "Sa Ni Dha Pa Ma Ga Ri Sa"
   }
 }

@@ -5,10 +5,20 @@ import base64
 import json
 import re
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
+from functools import wraps
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
+from werkzeug.security import generate_password_hash, check_password_hash
+import jwt
+
+try:
+    from google.oauth2 import id_token
+    from google.auth.transport import requests as google_requests
+    GOOGLE_AUTH_AVAILABLE = True
+except ImportError:
+    GOOGLE_AUTH_AVAILABLE = False
 
 os.environ.setdefault("TRANSFORMERS_NO_TF", "1")
 
@@ -46,6 +56,9 @@ from utils import (
 )
 from ragas import load_ragas
 import courses as courses_module
+from database import init_db, get_user, get_user_by_email, create_user, get_or_create_google_user, list_users, save_session, list_sessions
+from database import get_progress, update_video_completion, record_quiz_attempt, mark_quiz_passed, record_practice_completion, set_achievements
+from database import save_calibration, latest_calibration
 from flask import send_from_directory
 
 
@@ -54,6 +67,8 @@ ALLOWED_AUDIO = {".wav", ".mp3", ".m4a", ".flac", ".aac", ".ogg"}
 
 app = Flask(__name__)
 CORS(app, resources={r"/*": {"origins": "*"}})
+
+init_db()
 
 chat_state = {
     "model": None,
@@ -73,6 +88,64 @@ lesson_registry = {}
 SESSIONS_PATH = os.path.join(OUTPUT_DIR, "sessions.json")
 USERS_PATH = os.path.join(OUTPUT_DIR, "users.json")
 CALIBRATIONS_PATH = os.path.join(OUTPUT_DIR, "calibrations.json")
+
+JWT_SECRET = os.getenv("JWT_SECRET", "yana-shri-dev-secret-change-in-prod")
+JWT_ALGO = "HS256"
+JWT_EXPIRY_HOURS = 24
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+
+
+def make_token(username):
+    user = get_user(username)
+    payload = {
+        "username": username,
+        "email": user.get("email") if user else None,
+        "name": user.get("name") if user else None,
+        "iat": datetime.utcnow(),
+        "exp": datetime.utcnow() + timedelta(hours=JWT_EXPIRY_HOURS),
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGO)
+
+
+def decode_token(token):
+    try:
+        return jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGO])
+    except jwt.ExpiredSignatureError:
+        return None
+    except jwt.InvalidTokenError:
+        return None
+
+
+def token_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        token = None
+        auth_header = request.headers.get("Authorization", "")
+        if auth_header.startswith("Bearer "):
+            token = auth_header[7:]
+        if not token:
+            token = request.args.get("token")
+        if not token:
+            return jsonify({"error": "Authentication required"}), 401
+        decoded = decode_token(token)
+        if not decoded:
+            return jsonify({"error": "Invalid or expired token"}), 401
+        request.current_user = decoded.get("username", "")
+        return f(*args, **kwargs)
+    return decorated
+
+
+def admin_required(f):
+    @wraps(f)
+    @token_required
+    def decorated(*args, **kwargs):
+        if not request.current_user:
+            return jsonify({"error": "Authentication required"}), 401
+        user = get_user(request.current_user)
+        if user and user.get("role") == "admin":
+            return f(*args, **kwargs)
+        return jsonify({"error": "Admin access required"}), 403
+    return decorated
 
 
 def allowed_extension(filename):
@@ -427,16 +500,32 @@ def save_calibration():
         "saved_at": datetime.utcnow().isoformat() + "Z",
     }
 
-    existing = read_json(CALIBRATIONS_PATH, [])
-    existing.append(record)
-    write_json(CALIBRATIONS_PATH, existing)
+    save_calibration(record)
     return jsonify(record)
 
 
 @app.route("/calibrate/sa", methods=["GET"])
 def latest_calibration():
-    records = read_json(CALIBRATIONS_PATH, [])
-    return jsonify(records[-1] if records else None)
+    return jsonify(latest_calibration())
+
+
+def extract_relevant_sentences(question, text_chunks, max_sentences=10):
+    combined = " ".join(text_chunks)
+    sentences = re.split(r"(?<=[.!?])\s+", combined)
+    sentences = [s.strip() for s in sentences if len(s.strip()) > 20]
+    if not sentences:
+        return "\n".join(text_chunks[:3])
+    question_words = set(w.lower() for w in question.split() if len(w) > 2)
+    scored = []
+    for s in sentences:
+        lower = s.lower()
+        overlap = sum(1 for w in question_words if w in lower)
+        scored.append((overlap, len(s), s))
+    scored.sort(key=lambda x: (-x[0], -x[1]))
+    selected = [s for _, _, s in scored[:max_sentences]]
+    if not selected:
+        selected = [sentences[0]]
+    return "\n".join(selected)
 
 
 @app.route("/chat", methods=["POST", "OPTIONS"])
@@ -454,6 +543,8 @@ def chat():
     ensure_chat_state()
     sources = []
     context_preview = None
+    used_gemini = False
+    no_context = False
     try:
         if chat_state["ask"]:
             retrieved = chat_state["ask"](
@@ -464,28 +555,49 @@ def chat():
             )
             text_chunks = [chunk.get("text", "") if isinstance(chunk, dict) else chunk for chunk in retrieved]
             context = "\n\n".join(text_chunks)
-            context_preview = " ".join(text_chunks)[:600]
+            context_preview = extract_relevant_sentences(question, text_chunks)
             summarize = chat_state.get("summarize")
             if summarize:
                 sources = summarize(retrieved)
             api_key = os.getenv("GEMINI_API_KEY", "").strip()
             if api_key:
                 response = chat_state.get("generate")(question, context, api_key)
+                if response:
+                    used_gemini = True
             else:
                 response = None
 
             if not response:
-                response = context_preview or context
+                if context_preview:
+                    response = (
+                        "Based on the available materials:\n\n"
+                        f"{context_preview}\n\n"
+                    )
+                    if not used_gemini:
+                        response += (
+                            "---\n"
+                            "Responses will be more detailed and accurate once a Gemini API key is configured."
+                        )
+                else:
+                    no_context = True
+                    response = "I could not find information about that in the available materials."
         else:
-            response = fallback_answer(question, chat_state["fallback_chunks"])
-    except Exception:
-        response = fallback_answer(question, chat_state.get("fallback_chunks") or [])
+            fallback = fallback_answer(question, chat_state["fallback_chunks"])
+            response = fallback if fallback else "The knowledge index is still being built. Please try again shortly."
+            no_context = True
+    except Exception as exc:
+        print(f"/chat error: {exc}")
+        fallback = fallback_answer(question, chat_state.get("fallback_chunks") or [])
+        response = fallback if fallback else "Sorry, something went wrong. Please try again."
+        no_context = True
 
     return jsonify(
         {
             "response": sanitize_text(response),
             "context_preview": sanitize_text(context_preview) if context_preview else None,
             "sources": sources,
+            "used_gemini": used_gemini,
+            "no_context": no_context,
         }
     )
 
@@ -644,9 +756,7 @@ def save_session():
     adaptive = compute_adaptive_feedback(current["results"])
     session_record["adaptive"] = adaptive
 
-    sessions = read_json(SESSIONS_PATH, [])
-    sessions.append(session_record)
-    write_json(SESSIONS_PATH, sessions)
+    save_session(session_record)
 
     session_state["current"] = None
     return jsonify(session_record)
@@ -654,44 +764,108 @@ def save_session():
 
 @app.route("/sessions", methods=["GET"])
 def sessions():
-    return jsonify(read_json(SESSIONS_PATH, []))
+    return jsonify(list_sessions())
 
 
 @app.route("/register", methods=["POST"])
 def register():
     payload = request.get_json(silent=True) or {}
-    print("/register payload:", payload)
     username = payload.get("username", "").strip()
+    email = (payload.get("email") or "").strip().lower()
     password = payload.get("password", "").strip()
+    name = (payload.get("name") or "").strip()
+
+    if not username:
+        username = email.split("@")[0].replace(".", "_") if email else ""
     if not username or not password:
-        return jsonify({"error": "Username and password required"}), 400
+        return jsonify({"error": "Username/email and password required"}), 400
+    if len(password) < 4:
+        return jsonify({"error": "Password must be at least 4 characters"}), 400
 
-    users = read_json(USERS_PATH, [])
-    print("Users loaded:", users)
-    if any(user["username"] == username for user in users):
-        return jsonify({"error": "User already exists"}), 400
+    if get_user(username):
+        return jsonify({"error": "Username already exists"}), 400
+    if email and get_user_by_email(email):
+        return jsonify({"error": "Email already registered"}), 400
 
-    users.append({"username": username, "password": password})
-    write_json(USERS_PATH, users)
-    return jsonify({"message": "Registered successfully"})
+    ok = create_user(username, generate_password_hash(password), email=email or None, name=name or None, auth_provider="email")
+    if not ok:
+        return jsonify({"error": "Registration failed"}), 400
+
+    token = make_token(username)
+    return jsonify({"message": "Registered successfully", "token": token, "username": username, "email": email, "name": name or username})
 
 
 @app.route("/login", methods=["POST"])
 def login():
     payload = request.get_json(silent=True) or {}
-    print("/login payload:", payload)
-    username = payload.get("username", "").strip()
+    login_id = (payload.get("login") or payload.get("email") or payload.get("username") or "").strip()
     password = payload.get("password", "").strip()
-    if not username or not password:
-        return jsonify({"error": "Username and password required"}), 400
+    if not login_id or not password:
+        return jsonify({"error": "Email/username and password required"}), 400
 
-    users = read_json(USERS_PATH, [])
-    print("Users loaded:", users)
-    for user in users:
-        if user["username"] == username and user["password"] == password:
-            return jsonify({"message": "Login successful", "username": username})
+    user = get_user(login_id)
+    if not user:
+        user = get_user_by_email(login_id)
+    if not user:
+        return jsonify({"error": "Invalid credentials"}), 401
+
+    stored = user.get("password_hash") or ""
+    if not stored:
+        return jsonify({"error": "Invalid credentials"}), 401
+
+    if check_password_hash(stored, password):
+        token = make_token(user["username"])
+        return jsonify({
+            "message": "Login successful",
+            "username": user["username"],
+            "email": user.get("email"),
+            "name": user.get("name") or user["username"],
+            "avatar_url": user.get("avatar_url"),
+            "token": token,
+        })
 
     return jsonify({"error": "Invalid credentials"}), 401
+
+
+@app.route("/auth/google", methods=["POST"])
+def auth_google():
+    if not GOOGLE_CLIENT_ID:
+        return jsonify({"error": "Google sign-in is not configured"}), 501
+    if not GOOGLE_AUTH_AVAILABLE:
+        return jsonify({"error": "Google auth library not installed. Run: pip install google-auth"}), 501
+
+    payload = request.get_json(silent=True) or {}
+    credential = payload.get("credential", "")
+    if not credential:
+        return jsonify({"error": "Credential required"}), 400
+
+    try:
+        req = google_requests.Request()
+        info = id_token.verify_oauth2_token(credential, req, GOOGLE_CLIENT_ID)
+    except ValueError as e:
+        return jsonify({"error": f"Invalid token: {e}"}), 401
+
+    google_id = info.get("sub")
+    email = (info.get("email") or "").lower().strip()
+    name = info.get("name", "")
+    avatar = info.get("picture", "")
+
+    if not email:
+        return jsonify({"error": "Email not provided by Google"}), 400
+
+    user = get_or_create_google_user(google_id, email, name, avatar)
+    if not user:
+        return jsonify({"error": "Failed to create user"}), 500
+
+    token = make_token(user["username"])
+    return jsonify({
+        "message": "Google sign-in successful",
+        "token": token,
+        "username": user["username"],
+        "email": user.get("email"),
+        "name": user.get("name") or user["username"],
+        "avatar_url": user.get("avatar_url"),
+    })
 
 
 @app.route("/health", methods=["GET"])
@@ -924,8 +1098,7 @@ def complete_video():
 
     progress = courses_module.load_progress()
     user_p, state = courses_module.record_video_completion(progress, username, chapter_id)
-    courses_module.recompute_achievements(course, user_p)
-    save_progress(progress)
+    courses_module.recompute_achievements(course, user_p, username)
     return jsonify({"ok": True, "state": state, "achievements": user_p.get("achievements", [])})
 
 
@@ -947,8 +1120,8 @@ def submit_quiz():
     if not chapter:
         return jsonify({"error": "Chapter not found"}), 404
 
-    progress = courses_module.load_progress()
-    state = courses_module.chapter_state(progress.get(username, {"chapters": {}}), chapter_id)
+    user_p = courses_module.user_progress({}, username)
+    state = courses_module.chapter_state(user_p, chapter_id)
 
     if not state.get("video_completed_at"):
         return jsonify({"error": "Watch the video before attempting the quiz."}), 403
@@ -957,11 +1130,12 @@ def submit_quiz():
     threshold = course.get("pass_threshold", 70)
     passed = total > 0 and score >= threshold
 
-    user_p, state = courses_module.record_quiz_attempt(progress, username, chapter_id, score, per_question)
+    user_p, state = courses_module.record_quiz_attempt({}, username, chapter_id, score, per_question)
     if passed:
-        courses_module.mark_quiz_passed(state)
-    courses_module.recompute_achievements(course, user_p)
-    save_progress(progress)
+        courses_module.mark_quiz_passed(state, username, chapter_id)
+        user_p = courses_module.user_progress({}, username)
+        state = courses_module.chapter_state(user_p, chapter_id)
+    courses_module.recompute_achievements(course, user_p, username)
 
     return jsonify({
         "score": score,
@@ -997,15 +1171,15 @@ def complete_practice():
         return jsonify({"error": "Chapter not found"}), 404
 
     progress = courses_module.load_progress()
-    state = courses_module.chapter_state(progress.get(username, {"chapters": {}}), chapter_id)
+    user_p = courses_module.user_progress(progress, username)
+    state = courses_module.chapter_state(user_p, chapter_id)
     if not state.get("video_completed_at"):
         return jsonify({"error": "Watch the video first."}), 403
     if not state.get("quiz_passed"):
         return jsonify({"error": "Pass the quiz before practice."}), 403
 
     user_p, state = courses_module.record_practice_completion(progress, username, chapter_id, accuracy)
-    courses_module.recompute_achievements(course, user_p)
-    save_progress(progress)
+    courses_module.recompute_achievements(course, user_p, username)
     return jsonify({"ok": True, "state": state, "achievements": user_p.get("achievements", [])})
 
 
@@ -1046,14 +1220,16 @@ def serve_course_video(filename):
     return send_from_directory(courses_module.COURSE_VIDEOS_DIR, safe, conditional=True)
 
 
-# ---------- Admin (lightweight, no auth) ----------
+# ---------- Admin (authenticated) ----------
 
 @app.route("/admin/courses", methods=["GET"])
+@admin_required
 def admin_list_courses():
     return jsonify(courses_module.load_courses())
 
 
 @app.route("/admin/courses/upload-video", methods=["POST"])
+@admin_required
 def admin_upload_video():
     if "file" not in request.files:
         return jsonify({"error": "No file uploaded"}), 400
@@ -1075,6 +1251,7 @@ def admin_upload_video():
 
 
 @app.route("/admin/courses/upsert-chapter", methods=["POST"])
+@admin_required
 def admin_upsert_chapter():
     payload = request.get_json(silent=True) or {}
     chapter = payload.get("chapter")
@@ -1105,6 +1282,7 @@ def admin_upsert_chapter():
 
 
 @app.route("/admin/courses/delete-chapter", methods=["POST", "DELETE"])
+@admin_required
 def admin_delete_chapter():
     payload = request.get_json(silent=True) or {}
     try:
