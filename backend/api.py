@@ -5,9 +5,10 @@ import base64
 import json
 import re
 import threading
+import zipfile
 from datetime import datetime, timedelta
 from functools import wraps
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, Response
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -43,7 +44,9 @@ from swara_detection import detect_sa
 from evaluation import evaluate_performance
 from realtime import detect_pitch as realtime_detect_pitch
 from realtime import feedback_for_pitch
+from realtime import guidance_for_feedback
 from realtime import record_audio
+from realtime import generate_reference_tone
 from realtime import SAMPLERATE
 from utils import (
     DATA_DIR,
@@ -685,12 +688,15 @@ def practice_step():
     except Exception:
         return jsonify({"error": "Audio capture failed"}), 500
 
+    guidance = guidance_for_feedback(feedback, pitch, target, sa_freq, stability_score, confidence)
+
     correct = feedback == "Correct"
     attempt = {
         "target": target,
         "feedback": feedback,
         "pitch": pitch,
         "correct": correct,
+        "guidance": guidance,
         "confidence": round(confidence, 3),
         "stability_score": round(stability_score, 3) if stability_score is not None else None,
         "retry_count": retries,
@@ -707,6 +713,7 @@ def practice_step():
             "feedback": feedback,
             "pitch": pitch,
             "correct": correct,
+            "guidance": guidance,
             "confidence": round(confidence, 3),
             "stability_score": round(stability_score, 3) if stability_score is not None else None,
             "retry_count": retries,
@@ -871,6 +878,19 @@ def auth_google():
 @app.route("/health", methods=["GET"])
 def health():
     return jsonify({"status": "running"})
+
+
+@app.route("/reference-tone", methods=["GET"])
+def reference_tone():
+    swara = request.args.get("swara", "Sa")
+    sa_freq = float(request.args.get("sa", 220))
+    duration = float(request.args.get("duration", 2.0))
+
+    audio_data = generate_reference_tone(swara, sa_freq, duration)
+    if audio_data is None:
+        return jsonify({"error": f"Unknown swara: {swara}"}), 400
+
+    return Response(audio_data, mimetype="audio/wav")
 
 
 @app.route("/lessons/upload", methods=["POST"])
@@ -1064,7 +1084,7 @@ def get_course(chapter_id):
     return jsonify({
         "chapter": chapter_payload,
         "unlocked": unlocked,
-        "video_url": f"/uploads/course_videos/{chapter.get('video')}" if chapter.get("video") else None,
+        "video_url": courses_module.chapter_video_url(chapter),
         "state": {
             "video_completed": bool(state.get("video_completed_at")),
             "quiz_score": state.get("quiz_score"),
@@ -1220,6 +1240,135 @@ def serve_course_video(filename):
     return send_from_directory(courses_module.COURSE_VIDEOS_DIR, safe, conditional=True)
 
 
+# Stream a single course video directly out of the Course.zip archive by its
+# zip entry path. Used for sub-clips inside a chapter that aren't first-class
+# chapters of their own (e.g. each individual Sarali varisai). Range-aware so
+# the browser can seek. No extraction.
+@app.route("/uploads/zip-video-entry", methods=["GET"])
+def serve_zip_video_entry():
+    entry = request.args.get("entry", "").strip()
+    if not entry:
+        return jsonify({"error": "entry query param required"}), 400
+    if ".." in entry or entry.startswith("/") or "\\" in entry:
+        return jsonify({"error": "Invalid entry"}), 400
+    valid = {v["entry"] for v in courses_module.list_zip_videos()}
+    if entry not in valid:
+        return jsonify({"error": "Entry not found in zip"}), 404
+    return _stream_zip_entry(entry)
+
+
+# Stream a single course video directly out of the Course.zip archive.
+#
+# The zip may be multi-GB; we never extract it whole. Each request opens the
+# archive, seeks into the requested entry, and returns a Response that wraps
+# the zip stream. HTTP Range support lets the browser seek/scrub the video
+# without downloading the whole file first. Set ``?extract=1`` to force a
+# one-shot extraction into backend/outputs/zip_video_cache/ (useful on the
+# admin preview page so subsequent plays are instant).
+@app.route("/uploads/zip-video/<int:chapter_id>", methods=["GET"])
+def serve_zip_video(chapter_id):
+    course = courses_module.load_courses()
+    entry = courses_module.find_chapter_video_zip_entry(course, chapter_id)
+    if not entry:
+        return jsonify({"error": "Chapter has no zip-backed video"}), 404
+    force_extract = request.args.get("extract") in ("1", "true", "yes")
+    if force_extract:
+        try:
+            path = courses_module.ensure_video_extracted(entry)
+        except FileNotFoundError as exc:
+            return jsonify({"error": str(exc)}), 404
+        mime = courses_module.video_mimetype(os.path.basename(entry))
+        return send_from_directory(
+            os.path.dirname(path),
+            os.path.basename(path),
+            conditional=True,
+            mimetype=mime,
+        )
+    return _stream_zip_entry(entry)
+
+
+def _stream_zip_entry(entry):
+    """Range-aware streaming of a single zip entry. Shared by chapter and
+    sub-clip endpoints. No extraction required."""
+    filename = os.path.basename(entry)
+    mime = courses_module.video_mimetype(filename)
+
+    try:
+        zf = zipfile.ZipFile(courses_module.COURSE_VIDEOS_ZIP, "r")
+        try:
+            info = zf.getinfo(entry)
+        except KeyError:
+            zf.close()
+            return jsonify({"error": f"Entry not in zip: {entry}"}), 404
+        size = info.file_size
+    except FileNotFoundError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except (zipfile.BadZipFile, OSError) as exc:
+        return jsonify({"error": f"Zip unreadable: {exc}"}), 500
+
+    range_header = request.headers.get("Range")
+    if range_header:
+        m = re.match(r"bytes=(\d+)-(\d*)", range_header)
+        if not m:
+            zf.close()
+            return Response("Bad Range", status=416)
+        start = int(m.group(1))
+        end = int(m.group(2)) if m.group(2) else size - 1
+        end = min(end, size - 1)
+        if start >= size or start > end:
+            zf.close()
+            return Response("Range Not Satisfiable", status=416)
+
+        stream = zf.open(info, "r")
+        try:
+            stream.seek(start)
+        except OSError:
+            stream.close()
+            zf.close()
+            return Response("Seek failed", status=500)
+        length = end - start + 1
+
+        def generate():
+            remaining = length
+            try:
+                while remaining > 0:
+                    chunk = stream.read(min(remaining, 64 * 1024))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+                    yield chunk
+            finally:
+                stream.close()
+                zf.close()
+
+        rv = Response(generate(), status=206, mimetype=mime)
+        rv.headers["Content-Type"] = mime
+        rv.headers["Content-Length"] = str(length)
+        rv.headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+        rv.headers["Accept-Ranges"] = "bytes"
+        rv.headers["Cache-Control"] = "public, max-age=3600"
+        return rv
+
+    stream = zf.open(info, "r")
+
+    def generate_full():
+        try:
+            while True:
+                chunk = stream.read(64 * 1024)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            stream.close()
+            zf.close()
+
+    rv = Response(generate_full(), mimetype=mime)
+    rv.headers["Content-Length"] = str(size)
+    rv.headers["Accept-Ranges"] = "bytes"
+    rv.headers["Cache-Control"] = "public, max-age=3600"
+    return rv
+
+
 # ---------- Admin (authenticated) ----------
 
 @app.route("/admin/courses", methods=["GET"])
@@ -1247,6 +1396,63 @@ def admin_upload_video():
         "filename": safe,
         "url": f"/uploads/course_videos/{safe}",
         "size_bytes": os.path.getsize(out_path),
+    })
+
+
+# List every video inside data/course_videos/Course.zip so the admin can pick
+# which zip entry to attach to which chapter. Read-only inspection — the
+# archive itself is never extracted.
+@app.route("/admin/courses/zip-list", methods=["GET"])
+@admin_required
+def admin_zip_list():
+    videos = courses_module.list_zip_videos()
+    return jsonify({
+        "zip_path": courses_module.COURSE_VIDEOS_ZIP,
+        "zip_exists": os.path.isfile(courses_module.COURSE_VIDEOS_ZIP),
+        "count": len(videos),
+        "videos": videos,
+    })
+
+
+# Attach (or clear) a zip entry to a chapter. Payload:
+#   { "chapter_id": int, "entry": "MPv/MPv Lesson1/1S.mp4" | null }
+# Setting ``entry`` to null / empty string removes the zip binding.
+@app.route("/admin/courses/set-zip-video", methods=["POST"])
+@admin_required
+def admin_set_zip_video():
+    payload = request.get_json(silent=True) or {}
+    try:
+        chapter_id = int(payload.get("chapter_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "chapter_id required"}), 400
+    entry = payload.get("entry")
+    if entry is not None and not isinstance(entry, str):
+        return jsonify({"error": "entry must be a string or null"}), 400
+
+    course = courses_module.load_courses()
+    chapter = courses_module.find_chapter(course, chapter_id)
+    if not chapter:
+        return jsonify({"error": "Chapter not found"}), 404
+
+    if entry:
+        valid = {v["entry"] for v in courses_module.list_zip_videos()}
+        if entry not in valid:
+            return jsonify({
+                "error": "Entry not found in zip",
+                "available": sorted(valid),
+            }), 400
+
+    if entry:
+        chapter["video_zip_entry"] = entry
+        chapter["video_url"] = courses_module.chapter_video_url(chapter)
+    else:
+        chapter.pop("video_zip_entry", None)
+        chapter.pop("video_url", None)
+    courses_module.save_courses(course)
+    return jsonify({
+        "chapter_id": chapter_id,
+        "video_zip_entry": chapter.get("video_zip_entry"),
+        "video_url": courses_module.chapter_video_url(chapter),
     })
 
 

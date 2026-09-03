@@ -1,65 +1,318 @@
 {
   "course_name": "Carnatic Violin Basics",
-  "description": "A structured, gamified path from first contact with the bow to your first raga. Each chapter unlocks the next: watch the video, pass the quiz, complete the practice.",
+  "description": "A structured, gamified path from first contact with the bow to your first raga. Each chapter unlocks the next: watch the video, pass the quiz, complete the practice. Videos stream directly from data/course_videos/Course.zip — no extraction required.",
   "pass_threshold": 70,
   "chapters": [
     {
       "id": 1,
-      "title": "Introduction to Swaras",
-      "summary": "The seven swaras of Carnatic music, their ratios to Sa, and how to find them on the violin.",
-      "video": "chapter1_intro_swaras.mp4",
-      "video_duration_seconds": 360,
+      "title": "Lesson 1 - Swara 1S (Sa)",
+      "summary": "Introduction to Sa, the tonic. Hear and identify the open-string reference pitch.",
+      "video_zip_entry": "MPv/MPv Lesson1/1S.mp4",
+      "video_duration_seconds": 30,
+      "lesson_group": "lesson1_swaras",
+      "swara": "Sa",
       "quiz": [
         {
           "id": "q1",
           "type": "mcq",
-          "question": "How many basic swaras are there in Carnatic music?",
-          "options": ["5", "7", "12", "16"],
-          "answer": "7"
+          "question": "Which swara is the tonic and serves as the reference for all others?",
+          "options": ["Ri", "Ga", "Sa", "Pa"],
+          "answer": "Sa"
         },
         {
           "id": "q2",
           "type": "truefalse",
-          "question": "Sa is the tonic note and serves as the reference for all other swaras.",
+          "question": "Sa corresponds to the solfege 'Do' in Western music.",
           "answer": true
         },
         {
           "id": "q3",
-          "type": "match_swara",
-          "question": "Match each swara to its solfege name.",
-          "pairs": [
-            ["Sa", "Shadjam"],
-            ["Ri", "Rishabham"],
-            ["Ga", "Gandharam"],
-            ["Pa", "Panchamam"]
-          ],
-          "answer": {
-            "Sa": "Shadjam",
-            "Ri": "Rishabham",
-            "Ga": "Gandharam",
-            "Pa": "Panchamam"
-          }
-        },
-        {
-          "id": "q4",
           "type": "mcq",
-          "question": "Which swara is the perfect fifth above Sa?",
-          "options": ["Ma", "Pa", "Dha", "Ni"],
-          "answer": "Pa"
+          "question": "On the violin, Sa is most often played on which open string?",
+          "options": ["G string", "D string", "A string", "E string"],
+          "answer": "G string"
         }
       ],
       "practice": {
         "lesson_name": "lesson1",
-        "swaras": ["Sa", "Ri", "Ga", "Ma", "Pa"],
+        "swaras": ["Sa"],
         "target_accuracy": 70
       }
     },
     {
       "id": 2,
-      "title": "Sarali Varisai - The Foundational Exercises",
-      "summary": "The seven Sarali varisais build bow control and pitch accuracy across all swara positions.",
-      "video": "chapter2_sarali_varisai.mp4",
-      "video_duration_seconds": 420,
+      "title": "Lesson 1 - Swara 2R (Ri / Rishabham)",
+      "summary": "Rishabham, the second swara. One step above Sa.",
+      "video_zip_entry": "MPv/MPv Lesson1/2R.mp4",
+      "video_duration_seconds": 30,
+      "lesson_group": "lesson1_swaras",
+      "swara": "Ri",
+      "quiz": [
+        {
+          "id": "q1",
+          "type": "mcq",
+          "question": "What is the solfege name of the swara shown in this clip?",
+          "options": ["Sa", "Ri", "Ga", "Ma"],
+          "answer": "Ri"
+        },
+        {
+          "id": "q2",
+          "type": "truefalse",
+          "question": "Ri is the second swara, immediately above Sa.",
+          "answer": true
+        },
+        {
+          "id": "q3",
+          "type": "mcq",
+          "question": "Ri is also known by which Sanskrit name?",
+          "options": ["Rishabham", "Gandharam", "Madhyamam", "Panchamam"],
+          "answer": "Rishabham"
+        }
+      ],
+      "practice": {
+        "lesson_name": "lesson1",
+        "swaras": ["Ri"],
+        "target_accuracy": 70
+      }
+    },
+    {
+      "id": 3,
+      "title": "Lesson 1 - Swara 3G (Ga / Gandharam)",
+      "summary": "Gandharam, the third swara. Two steps above Sa.",
+      "video_zip_entry": "MPv/MPv Lesson1/3G.mp4",
+      "video_duration_seconds": 30,
+      "lesson_group": "lesson1_swaras",
+      "swara": "Ga",
+      "quiz": [
+        {
+          "id": "q1",
+          "type": "mcq",
+          "question": "Which swara is shown in this clip?",
+          "options": ["Ri", "Ga", "Ma", "Pa"],
+          "answer": "Ga"
+        },
+        {
+          "id": "q2",
+          "type": "truefalse",
+          "question": "Ga is also called Gandharam.",
+          "answer": true
+        },
+        {
+          "id": "q3",
+          "type": "match_swara",
+          "question": "Match the swara to its Sanskrit name.",
+          "pairs": [
+            ["Sa", "Shadjam"],
+            ["Ga", "Gandharam"],
+            ["Ma", "Madhyamam"],
+            ["Pa", "Panchamam"]
+          ],
+          "answer": {
+            "Sa": "Shadjam",
+            "Ga": "Gandharam",
+            "Ma": "Madhyamam",
+            "Pa": "Panchamam"
+          }
+        }
+      ],
+      "practice": {
+        "lesson_name": "lesson1",
+        "swaras": ["Ga"],
+        "target_accuracy": 70
+      }
+    },
+    {
+      "id": 4,
+      "title": "Lesson 1 - Swara 4M (Ma / Madhyamam)",
+      "summary": "Madhyamam, the fourth swara. The first note that can be altered (with komal/ tivra variants).",
+      "video_zip_entry": "MPv/MPv Lesson1/4M.mp4",
+      "video_duration_seconds": 30,
+      "lesson_group": "lesson1_swaras",
+      "swara": "Ma",
+      "quiz": [
+        {
+          "id": "q1",
+          "type": "mcq",
+          "question": "Which swara is featured in this clip?",
+          "options": ["Ga", "Ma", "Pa", "Dha"],
+          "answer": "Ma"
+        },
+        {
+          "id": "q2",
+          "type": "truefalse",
+          "question": "Madhyamam is unique because it has both a 'shuddha' and a 'prathi' (komal/tivra) variant.",
+          "answer": true
+        },
+        {
+          "id": "q3",
+          "type": "mcq",
+          "question": "Which swaras have variants (prathi madhyamam, kakali nishadham etc.)?",
+          "options": ["Only Sa and Pa", "Ri, Ga, Ma, Dha, Ni", "All seven swaras", "Only Ma"],
+          "answer": "Ri, Ga, Ma, Dha, Ni"
+        }
+      ],
+      "practice": {
+        "lesson_name": "lesson1",
+        "swaras": ["Ma"],
+        "target_accuracy": 70
+      }
+    },
+    {
+      "id": 5,
+      "title": "Lesson 1 - Swara 5P (Pa / Panchamam)",
+      "summary": "Panchamam, the perfect fifth above Sa. Fixed, like Sa - never has a variant.",
+      "video_zip_entry": "MPv/MPv Lesson1/5P.mp4",
+      "video_duration_seconds": 30,
+      "lesson_group": "lesson1_swaras",
+      "swara": "Pa",
+      "quiz": [
+        {
+          "id": "q1",
+          "type": "mcq",
+          "question": "Pa sits exactly how many steps above Sa in the Carnatic scale?",
+          "options": ["Third", "Fourth", "Fifth", "Sixth"],
+          "answer": "Fifth"
+        },
+        {
+          "id": "q2",
+          "type": "truefalse",
+          "question": "Like Sa, Pa is a fixed swara - it has no variants.",
+          "answer": true
+        },
+        {
+          "id": "q3",
+          "type": "mcq",
+          "question": "What is the Sanskrit name for Pa?",
+          "options": ["Panchamam", "Shadjam", "Dhaivatam", "Nishadham"],
+          "answer": "Panchamam"
+        }
+      ],
+      "practice": {
+        "lesson_name": "lesson1",
+        "swaras": ["Pa"],
+        "target_accuracy": 70
+      }
+    },
+    {
+      "id": 6,
+      "title": "Lesson 1 - Swara 6D (Dha / Dhaivatam)",
+      "summary": "Dhaivatam, the sixth swara. Equivalent to the Western 'La'.",
+      "video_zip_entry": "MPv/MPv Lesson1/6D.mp4",
+      "video_duration_seconds": 30,
+      "lesson_group": "lesson1_swaras",
+      "swara": "Dha",
+      "quiz": [
+        {
+          "id": "q1",
+          "type": "mcq",
+          "question": "Which swara is featured in this clip?",
+          "options": ["Pa", "Dha", "Ni", "Sa"],
+          "answer": "Dha"
+        },
+        {
+          "id": "q2",
+          "type": "truefalse",
+          "question": "Dha is the Sanskrit name Dhaivatam.",
+          "answer": true
+        },
+        {
+          "id": "q3",
+          "type": "mcq",
+          "question": "Which Western solfege note does Dha most closely match?",
+          "options": ["Sol", "La", "Ti", "Do"],
+          "answer": "La"
+        }
+      ],
+      "practice": {
+        "lesson_name": "lesson1",
+        "swaras": ["Dha"],
+        "target_accuracy": 70
+      }
+    },
+    {
+      "id": 7,
+      "title": "Lesson 1 - Swara 7N (Ni / Nishadham)",
+      "summary": "Nishadham, the seventh swara. One step below the upper Sa.",
+      "video_zip_entry": "MPv/MPv Lesson1/7N.mp4",
+      "video_duration_seconds": 30,
+      "lesson_group": "lesson1_swaras",
+      "swara": "Ni",
+      "quiz": [
+        {
+          "id": "q1",
+          "type": "mcq",
+          "question": "Which swara is shown in this clip?",
+          "options": ["Dha", "Ni", "Sa", "Ri"],
+          "answer": "Ni"
+        },
+        {
+          "id": "q2",
+          "type": "truefalse",
+          "question": "Ni is also called Nishadham.",
+          "answer": true
+        },
+        {
+          "id": "q3",
+          "type": "mcq",
+          "question": "How many full steps above Ni is the upper Sa?",
+          "options": ["Half step", "One full step", "Two steps", "Three steps"],
+          "answer": "Half step"
+        }
+      ],
+      "practice": {
+        "lesson_name": "lesson1",
+        "swaras": ["Ni"],
+        "target_accuracy": 70
+      }
+    },
+    {
+      "id": 8,
+      "title": "Lesson 1 - Swara 8Sa (Upper Sa / Octave)",
+      "summary": "The upper octave Sa. Identical pitch class to Sa but one octave higher.",
+      "video_zip_entry": "MPv/MPv Lesson1/8Sa.mp4",
+      "video_duration_seconds": 30,
+      "lesson_group": "lesson1_swaras",
+      "swara": "Sa'",
+      "quiz": [
+        {
+          "id": "q1",
+          "type": "mcq",
+          "question": "How many swaras are there in one octave of Carnatic music (Sa to Sa)?",
+          "options": ["5", "7", "8", "12"],
+          "answer": "7"
+        },
+        {
+          "id": "q2",
+          "type": "truefalse",
+          "question": "The upper Sa is identical in pitch class to the lower Sa, just one octave higher.",
+          "answer": true
+        },
+        {
+          "id": "q3",
+          "type": "mcq",
+          "question": "What is the order of the seven swaras from Sa upward?",
+          "options": [
+            "Sa Ri Ga Ma Pa Dha Ni",
+            "Sa Pa Ga Ri Ma Ni Dha",
+            "Sa Ga Ri Ni Ma Pa Dha",
+            "Sa Ri Ga Dha Pa Ma Ni"
+          ],
+          "answer": "Sa Ri Ga Ma Pa Dha Ni"
+        }
+      ],
+      "practice": {
+        "lesson_name": "lesson1",
+        "swaras": ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni"],
+        "target_accuracy": 70
+      }
+    },
+    {
+      "id": 9,
+      "title": "Lesson 2 - Sarali Varisai (Full)",
+      "summary": "The full Sarali Varisai sequence. Foundational scale exercises that build bow control and pitch accuracy across all seven swara positions.",
+      "video_zip_entry": "MPv/MPv Lesson2 Sarali Varisai/full_video.mp4",
+      "video_duration_seconds": 360,
+      "lesson_group": "lesson2_sarali",
       "quiz": [
         {
           "id": "q1",
@@ -71,7 +324,7 @@
         {
           "id": "q2",
           "type": "truefalse",
-          "question": "Sarali varisais are usually practiced in multiple speeds before moving to other exercises.",
+          "question": "Sarali varisais are usually practiced in multiple speeds before moving on to other exercises.",
           "answer": true
         },
         {
@@ -83,63 +336,33 @@
         },
         {
           "id": "q4",
-          "type": "raga",
-          "question": "Which swara sits exactly between Ga and Ma in the equal-tempered scale used as a reference?",
-          "options": ["Ri", "Pa", "Dha", "There is no swara in between"],
-          "answer": "There is no swara in between"
+          "type": "mcq",
+          "question": "What is the primary goal of Sarali varisais?",
+          "options": [
+            "Memorizing raga names",
+            "Bow control and accurate intonation",
+            "Vocal practice",
+            "Tala (rhythm) training"
+          ],
+          "answer": "Bow control and accurate intonation"
         }
       ],
       "practice": {
         "lesson_name": "lesson2",
         "swaras": ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni"],
-        "target_accuracy": 70
-      }
-    },
-    {
-      "id": 3,
-      "title": "Your First Raga - Mohanam",
-      "summary": "Mohanam uses the panchamam-based pentatonic scale. Learn its arohana, avarohana, and a simple phrase.",
-      "video": "chapter3_mohanam.mp4",
-      "video_duration_seconds": 480,
-      "quiz": [
-        {
-          "id": "q1",
-          "type": "mcq",
-          "question": "Which swaras are part of Mohanam?",
-          "options": [
-            "Sa Ri Ga Ma Pa",
-            "Sa Ri Ga Pa Ni",
-            "Sa Ri Ma Pa Ni",
-            "Sa Ga Ma Pa Ni"
-          ],
-          "answer": "Sa Ri Ga Ma Pa"
-        },
-        {
-          "id": "q2",
-          "type": "truefalse",
-          "question": "Mohanam's arohana and avarohana are the same (it is a audava raga).",
-          "answer": true
-        },
-        {
-          "id": "q3",
-          "type": "raga",
-          "question": "Which raga shares the swaras Sa Ri Ga Pa Dha?",
-          "options": ["Mohanam", "Shankarabharanam", "Hamsadhwani", "Kalyani"],
-          "answer": "Hamsadhwani"
-        },
-        {
-          "id": "q4",
-          "type": "mcq",
-          "question": "In Mohanam, which swara is skipped?",
-          "options": ["Ri", "Ga", "Ma", "Dha"],
-          "answer": "Dha"
-        }
-      ],
-      "practice": {
-        "raga": "Mohanam",
-        "swaras": ["Sa", "Ri", "Ga", "Pa", "Dha"],
         "target_accuracy": 75
-      }
+      },
+      "sub_videos": [
+        { "title": "Sarali 1", "entry": "MPv/MPv Lesson2 Sarali Varisai/1.mp4" },
+        { "title": "Sarali 2", "entry": "MPv/MPv Lesson2 Sarali Varisai/2.mp4" },
+        { "title": "Sarali 3", "entry": "MPv/MPv Lesson2 Sarali Varisai/3.mp4" },
+        { "title": "Sarali 4", "entry": "MPv/MPv Lesson2 Sarali Varisai/4.mp4" },
+        { "title": "Sarali 5", "entry": "MPv/MPv Lesson2 Sarali Varisai/5.mp4" },
+        { "title": "Sarali 6", "entry": "MPv/MPv Lesson2 Sarali Varisai/6.mp4" },
+        { "title": "Sarali 7", "entry": "MPv/MPv Lesson2 Sarali Varisai/7.mp4" },
+        { "title": "Sarali 8", "entry": "MPv/MPv Lesson2 Sarali Varisai/8.mp4" },
+        { "title": "Sarali 9", "entry": "MPv/MPv Lesson2 Sarali Varisai/9.mp4" }
+      ]
     }
   ]
 }

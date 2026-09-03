@@ -28,9 +28,9 @@ import useCalibration from "../hooks/useCalibration.js";
 import useProgress from "../hooks/useProgress.js";
 
 const StepHeader = ({ icon: Icon, title, status, locked }) => (
-  <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
+  <div className="flex items-center justify-between rounded-2xl border border-subtle bg-card px-4 py-3">
     <div className="flex items-center gap-3">
-      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-aurora-500/20 text-aurora-300">
+      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-light text-accent">
         <Icon size={16} />
       </span>
       <span className="font-semibold">{title}</span>
@@ -55,6 +55,7 @@ const ChapterPage = () => {
   const { chapterId } = useParams();
   const navigate = useNavigate();
   const videoRef = useRef(null);
+  const subVideoRef = useRef(null);
   const { notify } = useToast();
   const calibration = useCalibration();
   const { refresh: refreshProgress } = useProgress();
@@ -66,6 +67,7 @@ const ChapterPage = () => {
   // Video state
   const [videoCompleted, setVideoCompleted] = useState(false);
   const [videoProgress, setVideoProgress] = useState(0);
+  const [activeSubIndex, setActiveSubIndex] = useState(null);
 
   // Quiz state
   const [answers, setAnswers] = useState({});
@@ -83,6 +85,13 @@ const ChapterPage = () => {
   const practice = chapter?.practice || {};
   const swaras = practice.swaras || [];
   const passThreshold = 70;
+
+  const videoUrl = data?.video_url;
+  const subVideos = chapter?.sub_videos || [];
+  const API_BASE = (import.meta.env.VITE_API_URL || "http://127.0.0.1:5000").replace(/\/+$/, "");
+  const fullVideoSrc = videoUrl ? `${API_BASE}${videoUrl}` : null;
+  const subVideoSrc = (entry) =>
+    `${API_BASE}/uploads/zip-video-entry?entry=${encodeURIComponent(entry)}`;
 
   const loadChapter = async () => {
     setLoading(true);
@@ -248,7 +257,7 @@ const ChapterPage = () => {
   if (loading && !data) {
     return (
       <div className="space-y-4">
-        <p className="text-white/60">Loading chapter...</p>
+        <p className="text-secondary">Loading chapter...</p>
       </div>
     );
   }
@@ -274,7 +283,7 @@ const ChapterPage = () => {
       exit={{ opacity: 0 }}
       className="space-y-6"
     >
-      <div className="flex items-center gap-3 text-sm text-white/50">
+      <div className="flex items-center gap-3 text-sm text-muted">
         <Link to="/courses" className="flex items-center gap-1 hover:text-white">
           <ArrowLeft size={14} /> Courses
         </Link>
@@ -284,9 +293,9 @@ const ChapterPage = () => {
 
       <section className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-white/60">Chapter {chapter.id}</p>
+          <p className="text-secondary">Chapter {chapter.id}</p>
           <h2 className="font-display text-3xl font-semibold">{chapter.title}</h2>
-          <p className="max-w-2xl text-sm text-white/60">{chapter.summary}</p>
+          <p className="max-w-2xl text-sm text-secondary">{chapter.summary}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={state.video_completed ? "success" : "neutral"}>🎥 Video</Badge>
@@ -304,25 +313,61 @@ const ChapterPage = () => {
             status={state.video_completed ? "completed" : "active"}
             locked={false}
           />
-          {chapter.video ? (
-            <div className="overflow-hidden rounded-2xl border border-white/10 bg-black">
+          {fullVideoSrc ? (
+            <div className="overflow-hidden rounded-2xl border border-subtle bg-black">
               <video
                 ref={videoRef}
+                key={fullVideoSrc}
                 controls
                 preload="metadata"
                 className="aspect-video w-full"
                 onTimeUpdate={handleVideoTimeUpdate}
                 onEnded={handleVideoEnded}
-                src={`http://127.0.0.1:5000/uploads/course_videos/${chapter.video}`}
+                src={fullVideoSrc}
               />
             </div>
           ) : (
-            <p className="text-sm text-white/60">No video uploaded for this chapter yet.</p>
+            <p className="text-sm text-secondary">No video uploaded for this chapter yet.</p>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-white/50">
-            <div className="h-1 w-64 overflow-hidden rounded-full bg-white/10">
+          {subVideos.length > 0 && (
+            <div className="space-y-3 rounded-2xl border border-subtle bg-card p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                Sub-clips ({subVideos.length})
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {subVideos.map((sv, idx) => (
+                  <button
+                    key={sv.entry}
+                    type="button"
+                    onClick={() => setActiveSubIndex(idx)}
+                    className={`rounded-xl border px-3 py-1.5 text-xs transition ${
+                      activeSubIndex === idx
+                        ? "border-subtle bg-accent-light text-accent"
+                        : "border-subtle bg-card hover:border-hover"
+                    }`}
+                  >
+                    ▶ {sv.title || `Clip ${idx + 1}`}
+                  </button>
+                ))}
+              </div>
+              {activeSubIndex !== null && subVideos[activeSubIndex] && (
+                <div className="overflow-hidden rounded-2xl border border-subtle bg-black">
+                  <video
+                    ref={subVideoRef}
+                    key={subVideos[activeSubIndex].entry}
+                    controls
+                    preload="metadata"
+                    className="aspect-video w-full"
+                    src={subVideoSrc(subVideos[activeSubIndex].entry)}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+            <div className="h-1 w-64 overflow-hidden rounded-full bg-hover">
               <div
-                className="h-full bg-aurora-400 transition-all"
+                className="h-full bg-accent transition-all"
                 style={{ width: `${videoProgress}%` }}
               />
             </div>
@@ -344,15 +389,15 @@ const ChapterPage = () => {
             locked={!quizUnlocked}
           />
           {!quizUnlocked && (
-            <p className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+            <p className="rounded-2xl border border-subtle bg-warning px-4 py-3 text-sm text-secondary">
               Watch the video first to unlock the quiz.
             </p>
           )}
           {quizUnlocked && chapter.quiz && (
             <div className="space-y-6">
               {chapter.quiz.map((q, index) => (
-                <div key={q.id} className="space-y-3 rounded-2xl border border-white/10 bg-white/5 p-4">
-                  <p className="text-sm font-semibold text-white/80">
+                <div key={q.id} className="space-y-3 rounded-2xl border border-subtle bg-card p-4">
+                  <p className="text-sm font-semibold text-primary">
                     Q{index + 1}. {q.question}
                   </p>
 
@@ -366,8 +411,8 @@ const ChapterPage = () => {
                           disabled={quizResult?.passed}
                           className={`rounded-xl border px-3 py-2 text-left text-sm transition ${
                             answers[q.id] === opt
-                              ? "border-aurora-400 bg-aurora-500/15"
-                              : "border-white/10 bg-white/5 hover:border-white/20"
+                              ? "border-subtle bg-accent-light"
+                              : "border-subtle bg-card hover:border-hover"
                           }`}
                         >
                           {opt}
@@ -386,8 +431,8 @@ const ChapterPage = () => {
                           disabled={quizResult?.passed}
                           className={`rounded-xl border px-4 py-2 text-sm transition ${
                             answers[q.id] === value
-                              ? "border-aurora-400 bg-aurora-500/15"
-                              : "border-white/10 bg-white/5 hover:border-white/20"
+                              ? "border-subtle bg-accent-light"
+                              : "border-subtle bg-card hover:border-hover"
                           }`}
                         >
                           {value ? "True" : "False"}
@@ -412,7 +457,7 @@ const ChapterPage = () => {
                               })
                             }
                             disabled={quizResult?.passed}
-                            className="flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+                            className="flex-1 rounded-lg border border-subtle bg-card px-3 py-2 text-sm"
                           />
                         </div>
                       ))}
@@ -423,8 +468,8 @@ const ChapterPage = () => {
                     <p
                       className={`text-xs ${
                         quizResult.per_question?.[index]?.correct
-                          ? "text-emerald-300"
-                          : "text-rose-300"
+                          ? "text-success"
+                          : "text-error"
                       }`}
                     >
                       {quizResult.per_question?.[index]?.correct
@@ -436,7 +481,7 @@ const ChapterPage = () => {
               ))}
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-white/50">
+                <p className="text-xs text-muted">
                   Need {passThreshold}% to unlock practice.
                 </p>
                 <div className="flex gap-2">
@@ -455,8 +500,8 @@ const ChapterPage = () => {
                 <div
                   className={`rounded-2xl border px-4 py-3 text-sm ${
                     quizResult.passed
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-                      : "border-rose-500/30 bg-rose-500/10 text-rose-200"
+                      ? "border-subtle bg-success text-success"
+                      : "border-subtle bg-error text-error"
                   }`}
                 >
                   Score: <span className="font-semibold">{quizResult.score}%</span>{" "}
@@ -481,19 +526,19 @@ const ChapterPage = () => {
             locked={!practiceUnlocked}
           />
           {!practiceUnlocked && (
-            <p className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+            <p className="rounded-2xl border border-subtle bg-warning px-4 py-3 text-sm text-secondary">
               Pass the quiz to unlock the practice session.
             </p>
           )}
           {practiceUnlocked && (
             <div className="space-y-4">
-              <p className="text-sm text-white/60">
+              <p className="text-sm text-secondary">
                 Target swaras:{" "}
                 {swaras.map((sw) => (
-                  <span key={sw} className="mx-1 rounded-lg bg-white/10 px-2 py-1 text-xs">{sw}</span>
+                  <span key={sw} className="mx-1 rounded-lg bg-hover px-2 py-1 text-xs">{sw}</span>
                 ))}
               </p>
-              <p className="text-xs text-white/50">
+              <p className="text-xs text-muted">
                 Goal: at least {practice.target_accuracy || passThreshold}% correct.
               </p>
               <div className="flex flex-wrap items-center gap-2">
@@ -508,13 +553,13 @@ const ChapterPage = () => {
                   {practiceRunning ? "Listening..." : `Check swara ${Math.min(practiceIndex + 1, swaras.length)}/${swaras.length}`}
                 </Button>
                 {practiceResults.length > 0 && (
-                  <span className="text-xs text-white/50">
+                  <span className="text-xs text-muted">
                     {practiceResults.filter((r) => r.correct).length}/{practiceResults.length} correct
                   </span>
                 )}
               </div>
               {state.practice_completed && (
-                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+                <div className="rounded-2xl border border-subtle bg-success px-4 py-3 text-sm text-success">
                   ✓ Practice completed with {state.practice_accuracy}% accuracy. Chapter done!
                 </div>
               )}
@@ -534,7 +579,7 @@ const ChapterPage = () => {
       )}
 
       {state.practice_completed && currentChapterNumber >= totalChapters && (
-        <div className="rounded-2xl border border-aurora-500/30 bg-aurora-500/10 px-4 py-3 text-sm text-aurora-200">
+        <div className="rounded-2xl border bg-accent-light border-subtle px-4 py-3 text-sm text-accent">
           🎉 You've completed the entire course. Check the Dashboard for your badges!
         </div>
       )}

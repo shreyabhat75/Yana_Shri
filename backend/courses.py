@@ -5,8 +5,12 @@ Data files:
   - SQLite database            (per-user chapter progress)
 """
 import copy
+import io
 import json
+import mimetypes
 import os
+import re
+import zipfile
 from datetime import datetime
 
 from utils import DATA_DIR, OUTPUT_DIR, ensure_dir
@@ -19,6 +23,8 @@ from database import set_achievements as db_set_achievements
 
 COURSES_PATH = os.path.join(DATA_DIR, "courses.json")
 COURSE_VIDEOS_DIR = os.path.join(DATA_DIR, "course_videos")
+COURSE_VIDEOS_ZIP = os.path.join(COURSE_VIDEOS_DIR, "Course.zip")
+COURSE_ZIP_CACHE_DIR = os.path.join(OUTPUT_DIR, "zip_video_cache")
 QUIZZES_PATH = os.path.join(DATA_DIR, "quizzes.json")
 
 DEFAULT_COURSE = {
@@ -395,4 +401,140 @@ def decorate_progress(course, user_p):
 
 def ensure_video_dir():
     ensure_dir(COURSE_VIDEOS_DIR)
+
+
+# ---------------------------------------------------------------------------
+# Zip-backed video streaming.
+#
+# Course videos live in data/course_videos/Course.zip to avoid filling the
+# filesystem. We never extract the whole archive. For each request we:
+#   1. Look up the chapter's `video_zip_entry` in courses.json.
+#   2. Find that entry inside the zip's central directory.
+#   3. Stream its bytes (HTTP Range aware) directly from the archive.
+#   4. Optionally cache the extracted file to backend/outputs/zip_video_cache/
+#      so subsequent plays are served from disk with no zip overhead.
+# ---------------------------------------------------------------------------
+
+_VIDEO_EXT_RE = re.compile(r"\.(mp4|m4v|mov|webm|mkv|avi)$", re.IGNORECASE)
+
+
+def ensure_zip_cache_dir():
+    ensure_dir(COURSE_ZIP_CACHE_DIR)
+
+
+def list_zip_videos():
+    """Return a metadata list of every .mp4 (etc.) inside the course videos zip.
+
+    Skips macOS resource forks (``__MACOSX``) and ``.DS_Store`` entries.
+    """
+    if not os.path.isfile(COURSE_VIDEOS_ZIP):
+        return []
+    out = []
+    try:
+        with zipfile.ZipFile(COURSE_VIDEOS_ZIP, "r") as zf:
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                name = info.filename
+                base = os.path.basename(name)
+                if name.startswith("__MACOSX/") or base.startswith("._") or base == ".DS_Store":
+                    continue
+                if not _VIDEO_EXT_RE.search(base):
+                    continue
+                out.append({
+                    "entry": name,
+                    "filename": base,
+                    "size_bytes": info.file_size,
+                })
+    except (zipfile.BadZipFile, OSError):
+        return []
+    out.sort(key=lambda r: r["filename"].lower())
+    return out
+
+
+def _cache_key(entry):
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", os.path.basename(entry))
+    return safe
+
+
+def cached_video_path(entry):
+    return os.path.join(COURSE_ZIP_CACHE_DIR, _cache_key(entry))
+
+
+def ensure_video_extracted(entry):
+    """Extract a single zip entry to the cache directory if not already there.
+
+    Returns the path on disk. Raises FileNotFoundError if the entry isn't in
+    the archive.
+    """
+    if not os.path.isfile(COURSE_VIDEOS_ZIP):
+        raise FileNotFoundError(f"Course video archive missing: {COURSE_VIDEOS_ZIP}")
+    target = cached_video_path(entry)
+    if os.path.isfile(target) and os.path.getsize(target) > 0:
+        return target
+    ensure_zip_cache_dir()
+    with zipfile.ZipFile(COURSE_VIDEOS_ZIP, "r") as zf:
+        try:
+            with zf.open(entry, "r") as src, open(target, "wb") as dst:
+                while True:
+                    chunk = src.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    dst.write(chunk)
+        except KeyError as exc:
+            raise FileNotFoundError(f"Entry not found in zip: {entry}") from exc
+    return target
+
+
+def open_zip_video(entry, mode="rb"):
+    """Return an open file-like for ``entry`` inside the zip without extracting.
+
+    Caller is responsible for closing the returned object.
+    """
+    if not os.path.isfile(COURSE_VIDEOS_ZIP):
+        raise FileNotFoundError(f"Course video archive missing: {COURSE_VIDEOS_ZIP}")
+    zf = zipfile.ZipFile(COURSE_VIDEOS_ZIP, "r")
+    try:
+        info = zf.getinfo(entry)
+    except KeyError as exc:
+        zf.close()
+        raise FileNotFoundError(f"Entry not found in zip: {entry}") from exc
+    stream = zf.open(info, mode)
+    # Expose the underlying zip so the caller can close both atomically.
+    stream._zip = zf  # type: ignore[attr-defined]
+    return stream
+
+
+def video_mimetype(filename):
+    mime, _ = mimetypes.guess_type(filename)
+    return mime or "video/mp4"
+
+
+def chapter_video_url(chapter):
+    """Return the URL the frontend should put in <video src=...> for this chapter.
+
+    Prefers the zip-backed route when ``video_zip_entry`` is set; falls back to
+    the local-filesystem route for legacy ``video`` entries.
+    """
+    if not isinstance(chapter, dict):
+        return None
+    zip_entry = chapter.get("video_zip_entry")
+    if zip_entry:
+        try:
+            cid = int(chapter.get("id"))
+        except (TypeError, ValueError):
+            return None
+        return f"/uploads/zip-video/{cid}"
+    legacy = chapter.get("video")
+    if legacy:
+        return f"/uploads/course_videos/{legacy}"
+    return None
+
+
+def find_chapter_video_zip_entry(course, chapter_id):
+    chapter = find_chapter(course, chapter_id)
+    if not chapter:
+        return None
+    return chapter.get("video_zip_entry")
+
     return COURSE_VIDEOS_DIR
