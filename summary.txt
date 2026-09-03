@@ -108,7 +108,9 @@ FRONTEND
   Language:       JavaScript (React 18)
   Build Tool:     Vite
   Auth:           @react-oauth/google (Google sign-in button)
-  Styling:        Tailwind CSS (custom theme with night/aurora/ember colors)
+  Styling:        Tailwind CSS + CSS custom properties (light+dark themes)
+                   Light: white/gray-50 bg, indigo accent, neutral text
+                   Dark: night/aurora/ember palette, glass cards
   Animation:      framer-motion (page transitions, toast animations, wave)
   Charts:         Recharts (pitch contour line charts)
   HTTP Client:    Axios (JWT interceptor)
@@ -159,6 +161,7 @@ Disadvantages:
   - Single-reference tonic; doesn't handle sliding tonic (sruti-bedam)
   - YIN can be noisy on violin (wide vibrato, portamento)
   - Threshold-based nearest neighbor can misclassify on boundary frequencies
+  - Recording is server-side (sounddevice), not browser-based; server mic must work
 
 
 FEATURE 2: REAL-TIME PRACTICE FEEDBACK
@@ -181,6 +184,9 @@ Advantages:
   + Works offline (no cloud API needed for detection)
   + Per-swara accuracy tracking enables adaptive coaching
   + Long-note mode (3s) for sustained gamaka practice
+  + Reference tone playback (sine wave at correct swara frequency)
+  + Actionable guidance: if too sharp/flat, gives cents deviation + specific
+    advice (finger placement, bow pressure, etc.)
 
 Disadvantages:
   - Requires microphone (not all setups have good quality)
@@ -188,6 +194,8 @@ Disadvantages:
   - No noise filtering; background sounds affect detection
   - Single-note only; cannot handle passages or multiple notes
   - Confidence thresholds (0.62) are hardcoded, not user-adaptive
+  - Recording is server-side (sounddevice); the system playing the reference tone
+    from the browser and recording on the server may cause slight sync offset
 
 
 FEATURE 3: DTW-BASED PERFORMANCE EVALUATION
@@ -397,10 +405,9 @@ Disadvantages:
   - Session results don't update course progress automatically
 
 
-FEATURE 10: AUTHENTICATION (Email + Google OAuth)
-──────────────────────────────────────────────────
-Description: Supports email/password registration and Google OAuth sign-in.
-Passwords hashed via werkzeug.security, JWT tokens for stateless auth.
+────────────────────
+  Description: Supports email/password registration and Google OAuth sign-in.
+  Passwords hashed via werkzeug.security, JWT tokens for stateless auth.
 
 Algorithms:
   - generate_password_hash() / check_password_hash() (werkzeug, scrypt)
@@ -423,6 +430,58 @@ Disadvantages:
   - JWT tokens cannot be revoked server-side (no blacklist)
   - No email verification flow
   - No password reset mechanism
+
+
+FEATURE 11: CSS VARIABLE THEMING (Light + Dark Mode)
+─────────────────────────────────────────────────────
+Description: Full light/dark theme system using CSS custom properties defined
+on :root (light) and .dark (dark). All components use semantic utility classes
+that map to CSS variables, enabling a single-source-of-truth for colors.
+
+Theme Variables:
+  Light Mode (:root):
+    --bg-primary: #ffffff, --bg-card: #ffffff, --bg-sidebar: #f8fafc
+    --bg-input: #f1f5f9, --bg-hover: #f1f5f9
+    --text-primary: #0f172a, --text-secondary: #475569, --text-muted: #94a3b8
+    --border: #e2e8f0, --border-hover: #cbd5e1
+    --accent: #6366f1 (indigo), --accent-light: #eef2ff, --accent-text: #6366f1
+    --shadow-card: 0 1px 3px rgba(0,0,0,0.08)
+    --success: #22c55e, --error: #ef4444, --warning: #f59e0b
+
+  Dark Mode (.dark):
+    Same variable names, different values:
+    --bg-primary: #0b0d17 (night-950), --bg-card: rgba(255,255,255,0.05)
+    --accent: #46d1b5 (aurora-400), --success: #46d1b5, etc.
+
+Utility Classes (in `@layer utilities`):
+  .bg-card, .bg-sidebar, .bg-input, .bg-hover, .bg-accent-light
+  .bg-success, .bg-error, .bg-warning
+  .text-primary, .text-secondary, .text-muted, .text-accent, .text-error
+  .border-subtle, .border-hover
+  .shadow-card, .shadow-lg-var
+
+Components Migrated:
+  - Card, Button, Badge (ui primitives)
+  - Sidebar, Shell, ThemeToggle, ToastProvider
+  - Login, Dashboard, CoursesPage, ChapterPage
+  - Analysis, AdminCoursesPage, Chatbot, ErrorBoundary
+  - LoadingSkeleton, StatCard, AnimatedWave
+
+Where Used: index.css (variable definitions), tailwind.config.js (glass-light shadow),
+           All .jsx files (utility class usage)
+
+Advantages:
+  + Single variable change propagates across entire app
+  + No need for per-component dark: override classes
+  + Semantic names (text-secondary vs text-white/60) more readable
+  + Professional indigo/neutral palette for light mode (not just inverted dark)
+  + Status colors (success/error/warning) available as CSS variables
+  + Tailwind integration via @layer utilities for consistent tooling
+
+Disadvantages:
+  - Requires all components to use utility classes (legacy hardcoded colors phased out)
+  - CSS variables not type-checked (misspelling produces silent fallback)
+  - Some Tailwind features (ring, divide) need explicit variable mapping
 
 ================================================================================
 5. ALGORITHMS USED (Detailed)
@@ -572,6 +631,7 @@ Swara Practice
   POST /practice-step                Evaluate one swara in session
   POST /save-session                 Save completed session
   GET  /sessions                     List all sessions
+  GET  /reference-tone               Generate reference sine wave WAV for a swara
 
 Sa Calibration
   POST /calibrate/sa                 Detect Sa from microphone
@@ -617,12 +677,13 @@ BrowserRouter
         └── AuthProvider (React Context)
             └── Shell
                 ├── Sidebar (if logged in)
-                │    ├── Logo (gradient "Yana Shri")
-                │    ├── Nav Links (NavLink active styling)
-                │    └── Tip of the day
-                ├── User info + Logout button
-                ├── ThemeToggle (dark/light mode)
-                ├── Backend Connected/Offline indicator
+                │    ├── Brand card (gradient "Yana Shri")
+                │    ├── Nav Links (NavLink active styling via bg-accent-light)
+                │    └── User card (name + sign out)
+                ├── Top bar
+                │    ├── User pill (name + logout button)
+                │    ├── ThemeToggle (dark/light mode)
+                │    └── Backend Connected/Offline indicator
                 └── motion.div (fade+slide animation)
                     └── Routes
                         ├── /login → Login
@@ -645,8 +706,12 @@ BrowserRouter
                         │    └── Step 3: Practice (swara drills + feedback)
                         ├── /practice → Practice
                         │    ├── Calibration Modal (record + confirm)
-                        │    ├── Target swara display
-                        │    ├── Feedback badge (Correct/Sharp/Flat)
+                        │    ├── Play Reference button + auto-play of generated sine wave
+                        │    ├── Target swara display (large heading)
+                        │    ├── Feedback badge (Correct/Sharp/Flat/No sound detected)
+                        │    ├── Guidance text (actionable advice for correction)
+                        │    ├── Metrics (step, retries, confidence, stability, threshold)
+                        │    ├── Long-note mode checkbox
                         │    ├── Animated Wave (during recording)
                         │    └── Stats (confidence, stability, retries)
                         ├── /analysis → Analysis
@@ -664,8 +729,8 @@ BrowserRouter
                         ├── /chatbot → Chatbot
                         │    ├── Suggested questions (clickable chips)
                         │    ├── Chat message area
-                        │    │    ├── User messages (plain text)
-                        │    │    └── Assistant messages (markdown rendered)
+                        │    │    ├── User messages (plain text, bg-accent/text-white)
+                        │    │    └── Assistant messages (markdown rendered via react-markdown + remark-gfm)
                         │    ├── Source citations (book/page pills)
                         │    ├── Index status bar + Rebuild button
                         │    └── Loading indicator (animated dots)
@@ -716,6 +781,106 @@ TESTING
   - No frontend tests
   - No integration tests
   - Test data depends on actual PDF files existing
+
+================================================================================
+10. ZIP-BACKED VIDEO STREAMING (Added in commit ad8062a)
+================================================================================
+
+Description
+-----------
+Course videos live inside data/course_videos/Course.zip (~3 GB, 18 videos
+across 2 lessons: 8 per-swara clips in Lesson 1, 9 sarali varisais + 1 full
+clip in Lesson 2). The archive is never extracted wholesale — each video is
+served on demand straight from the zip's central directory. The user's local
+disk is not bloated; only files that have actually been played get cached.
+
+Algorithms / Mechanics
+----------------------
+  - zipfile.ZipFile.open(entry): seekable file-like for a single entry; no
+    extraction required to serve bytes.
+  - HTTP Range parsing (regex `bytes=(\d+)-(\d*)`): browser sends Range on
+    every <video> request, so the backend returns 206 Partial Content with
+    Content-Range. Lets the user scrub the timeline without the server
+    re-reading the entry from offset 0.
+  - Lazy extraction: courses.ensure_video_extracted(entry) writes one file
+    into backend/outputs/zip_video_cache/ the first time it's requested. The
+    `?extract=1` query param forces this path; otherwise the zip stream is
+    used directly.
+  - chapter_video_url(chapter): returns /uploads/zip-video/<id> when
+    video_zip_entry is set, else falls back to legacy /uploads/course_videos/.
+
+Endpoints
+---------
+  GET  /uploads/zip-video/<chapter_id>
+        Streams the chapter's video_zip_entry from Course.zip with full
+        Range support. Set ?extract=1 to serve from cache after extraction.
+  GET  /uploads/zip-video-entry?entry=<zip-path>
+        Same streaming, but addressed by zip entry path instead of chapter
+        ID. Used for sub-clips inside a chapter (e.g. individual Sarali
+        varisais). Path traversal is blocked; entry must exist in the zip.
+  GET  /uploads/course_videos/<filename>         (legacy, still works)
+  GET  /admin/courses/zip-list                   (admin only)
+        Returns every video inside Course.zip with entry path, filename and
+        size_bytes. Read-only — never extracts.
+  POST /admin/courses/set-zip-video              (admin only)
+        Body: {chapter_id, entry|null}. Validates the entry exists in the
+        zip, then writes video_zip_entry onto the chapter.
+
+Course Structure
+----------------
+  Chapter 1: Lesson 1 - Swara 1S (Sa)              video_zip_entry=.../1S.mp4
+  Chapter 2: Lesson 1 - Swara 2R (Ri)              video_zip_entry=.../2R.mp4
+  Chapter 3: Lesson 1 - Swara 3G (Ga)              video_zip_entry=.../3G.mp4
+  Chapter 4: Lesson 1 - Swara 4M (Ma)              video_zip_entry=.../4M.mp4
+  Chapter 5: Lesson 1 - Swara 5P (Pa)              video_zip_entry=.../5P.mp4
+  Chapter 6: Lesson 1 - Swara 6D (Dha)             video_zip_entry=.../6D.mp4
+  Chapter 7: Lesson 1 - Swara 7N (Ni)              video_zip_entry=.../7N.mp4
+  Chapter 8: Lesson 1 - Swara 8Sa (Upper Sa)       video_zip_entry=.../8Sa.mp4
+  Chapter 9: Lesson 2 - Sarali Varisai (Full)      video_zip_entry=.../full_video.mp4
+                                                  + sub_videos: 9 sarali clips
+  Total: 9 chapters, 18 playable videos
+
+Where Used
+----------
+  - backend/courses.py: list_zip_videos, ensure_video_extracted,
+    cached_video_path, chapter_video_url, find_chapter_video_zip_entry,
+    video_mimetype
+  - backend/api.py: /uploads/zip-video/<id>, /uploads/zip-video-entry,
+    /admin/courses/zip-list, /admin/courses/set-zip-video, _stream_zip_entry
+  - frontend/src/pages/ChapterPage.jsx: switches <video src> from hardcoded
+    /uploads/course_videos/<file> to data.video_url returned by /course/<id>;
+    renders sub-clip player when chapter.sub_videos is non-empty.
+  - data/courses.json: 9 chapters, all bound to Course.zip entries.
+
+Advantages
+----------
+  + No multi-GB extraction — the user's filesystem stays clean.
+  + Native browser video UX preserved: play, pause, seek, fullscreen,
+    playback speed all work because the backend speaks HTTP Range.
+  + Single source of truth (Course.zip) — easy to swap in a new archive
+    without touching chapters; admin endpoint set-zip-video rebinds in one
+    POST.
+  + Cached files are served with Flask's send_from_directory(conditional=
+    True), so static ETag/Last-Modified behaviour kicks in for repeat plays.
+  + Legacy /uploads/course_videos/<file> route kept untouched; chapters can
+    mix zip-backed and locally-uploaded videos.
+
+Disadvantages
+-------------
+  - Cold-start seek latency: first seek of an uncached clip pulls bytes from
+    inside the zip (central directory lookup + seek). Subsequent plays are
+    instant from the cache.
+  - macOS resource forks (__MACOSX/._*) and .DS_Store entries from the source
+    archive are filtered out, but the zip still occupies disk space as a
+    single file.
+  - Range requests do an fseek on the zip stream; if the file is on a slow
+    drive (external HDD, network share) seeks feel laggy compared to a
+    locally extracted file.
+  - One zip handle per request — concurrent viewers of different chapters
+    open the archive simultaneously. Python's zipfile is single-thread-safe
+    but not multi-thread-safe; high concurrency could exhaust file handles.
+  - Admin set-zip-video does not migrate quiz/practice data, so changing the
+    zip binding on an existing chapter doesn't update the lesson content.
 
 ================================================================================
 END OF SUMMARY
