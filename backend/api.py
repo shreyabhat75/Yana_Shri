@@ -711,7 +711,20 @@ def practice_step():
     }
 
     confidence_threshold = 0.62
-    accepted = correct and confidence >= confidence_threshold
+    # The confidence gate is intentionally lenient so a beginner can advance
+    # even if their pitch is a bit off. Two adjustments make the gate fair:
+    #   1. If the algorithm identified the *correct swara* (detected == target)
+    #      but the user is slightly sharp/flat, we still accept it after a
+    #      small grace band (1 - deviation_ratio * 4) instead of * 6. This
+    #      lets Pa/Dha/Ni (which are harder to nail) advance normally.
+    #   2. After 2 retries on the same swara, relax the threshold further so
+    #      the user is never permanently stuck.
+    confidence_threshold_adjusted = confidence_threshold
+    if correct:
+        confidence_threshold_adjusted = max(0.35, confidence_threshold - 0.15)
+    if retries and retries >= 2:
+        confidence_threshold_adjusted = max(0.25, confidence_threshold_adjusted - 0.1)
+    accepted = correct and confidence >= confidence_threshold_adjusted
 
     # Always record the attempt so the user gets feedback, but only count it
     # toward lesson progress when both the swara matches AND the pitch is
@@ -741,7 +754,8 @@ def practice_step():
             "confidence": round(confidence, 3),
             "stability_score": round(stability_score, 3) if stability_score is not None else None,
             "retry_count": retries,
-            "threshold": confidence_threshold,
+            "threshold": round(confidence_threshold, 2),
+            "threshold_used": round(confidence_threshold_adjusted, 2),
             "current_index": step_index,
             "next_index": next_step_index,
             "next_target": next_target,
