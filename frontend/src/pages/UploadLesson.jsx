@@ -65,8 +65,8 @@ const UploadLesson = () => {
       className="space-y-8"
     >
       <section>
-        <h2 className="font-display text-3xl font-semibold">Upload Lesson</h2>
-        <p className="text-white/60">
+        <h2 className="font-display text-3xl font-semibold text-primary">Upload Lesson</h2>
+        <p className="text-secondary">
           Upload a tutorial recording and let the system generate a custom
           swara lesson.
         </p>
@@ -79,28 +79,28 @@ const UploadLesson = () => {
               type="file"
               accept="video/*,audio/*"
               onChange={(event) => setFile(event.target.files[0])}
-              className="w-full rounded-2xl border border-white/10 bg-white/5 p-3"
+              className="w-full rounded-2xl border border-subtle bg-input p-3 text-secondary"
             />
             <div className="grid gap-3 sm:grid-cols-2">
               <input
                 value={lessonName}
                 onChange={(event) => setLessonName(event.target.value)}
                 placeholder="Lesson name"
-                className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white"
+                className="rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary"
               />
               <input
                 value={raga}
                 onChange={(event) => setRaga(event.target.value)}
                 placeholder="Raga (optional)"
-                className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white"
+                className="rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary"
               />
             </div>
           </div>
-          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 p-4">
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-subtle bg-card p-4">
             <div>
-              <p className="text-sm text-white/60">Supported formats</p>
-              <p className="text-lg font-semibold">MP4, WAV, MP3</p>
-              <p className="text-xs text-white/50">
+              <p className="text-sm text-secondary">Supported formats</p>
+              <p className="text-lg font-semibold text-primary">MP4, WAV, MP3</p>
+              <p className="text-xs text-muted">
                 We will extract swaras and build a lesson automatically.
               </p>
             </div>
@@ -112,11 +112,11 @@ const UploadLesson = () => {
       </Card>
 
       <section className="space-y-4">
-        <h3 className="text-lg font-semibold">Generated Lessons</h3>
+        <h3 className="text-lg font-semibold text-primary">Generated Lessons</h3>
         <div className="grid gap-4 lg:grid-cols-2">
           {lessons.length === 0 ? (
             <Card>
-              <CardContent className="text-sm text-white/60">
+              <CardContent className="text-sm text-secondary">
                 No lessons generated yet.
               </CardContent>
             </Card>
@@ -126,8 +126,8 @@ const UploadLesson = () => {
                 <CardContent className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div>
-                      <h4 className="text-lg font-semibold">{lesson.lesson_name}</h4>
-                      <p className="text-xs text-white/50">
+                      <h4 className="text-lg font-semibold text-primary">{lesson.lesson_name}</h4>
+                      <p className="text-xs text-muted">
                         Raga: {lesson.raga}
                       </p>
                     </div>

@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Mic, Music, RefreshCw, X } from "lucide-react";
+import { Mic, Music, Play, RefreshCw, X } from "lucide-react";
 import { Button } from "../components/ui/button.jsx";
 import { Badge } from "../components/ui/badge.jsx";
 import { Card, CardContent } from "../components/ui/card.jsx";
-import { practiceStep, saveSession, startSession } from "../services/api";
+import { practiceStep, saveSession, startSession, getReferenceToneUrl } from "../services/api";
 import { useToast } from "../components/ToastProvider.jsx";
 import useCalibration from "../hooks/useCalibration.js";
 import AnimatedWave from "../components/AnimatedWave.jsx";
@@ -13,11 +13,13 @@ const statusMap = {
   Correct: "success",
   "Too Sharp": "warning",
   "Too Flat": "danger",
+  "No sound detected": "danger",
 };
 
 const Practice = () => {
   const [listening, setListening] = useState(false);
   const [feedback, setFeedback] = useState("Awaiting input");
+  const [guidance, setGuidance] = useState("");
   const [target, setTarget] = useState("Sa");
   const [progress, setProgress] = useState({ current: 0, total: 5 });
   const [sessionActive, setSessionActive] = useState(false);
@@ -29,6 +31,7 @@ const Practice = () => {
   const [longNote, setLongNote] = useState(false);
   const [calibOpen, setCalibOpen] = useState(false);
   const [calibResult, setCalibResult] = useState(null);
+  const [calibListening, setCalibListening] = useState(false);
   const calibration = useCalibration();
   const { notify } = useToast();
 
@@ -37,6 +40,12 @@ const Practice = () => {
       notify(calibration.error);
     }
   }, [calibration.error, notify]);
+
+  const playTargetTone = (swara) => {
+    if (!swara) return;
+    const url = getReferenceToneUrl(swara, calibration.saFreq || 220);
+    new Audio(url).play();
+  };
 
   const handleStartSession = async () => {
     try {
@@ -47,15 +56,19 @@ const Practice = () => {
       setConfidence(null);
       setStability(null);
       setRetries(0);
+      setGuidance("");
+      setFeedback("Awaiting input");
       setSessionActive(true);
       notify("Session started");
+      playTargetTone(data.swaras?.[0]);
     } catch (error) {
-      notify("Backend offline");
+      notify("Backend offline — make sure the server is running on port 5000");
     }
   };
 
   const handleStep = async () => {
     setListening(true);
+    setGuidance("");
     try {
       const data = await practiceStep({
         retries,
@@ -64,21 +77,49 @@ const Practice = () => {
       });
       setFeedback(data.feedback || "Awaiting input");
       setTarget(data.target || target);
+      setGuidance(data.guidance || "");
       setConfidence(typeof data.confidence === "number" ? data.confidence : null);
       setStability(typeof data.stability_score === "number" ? data.stability_score : null);
       setThreshold(data.threshold ?? threshold);
-      if (data.correct) {
-        const nextIndex = data.current_index + 1;
-        if (nextIndex < (data.total || lesson.length)) {
-          setTarget(lesson[nextIndex] || target);
+
+      // Use server's authoritative `next_index` / `next_target` instead of
+      // computing locally — backend's `accepted` gate decides whether to
+      // advance, and the client just reflects the state.
+      const accepted = data.accepted ?? data.correct;
+      const total = data.total || lesson.length;
+      const finished = !!data.finished;
+
+      if (accepted && !finished) {
+        const nextIndex = typeof data.next_index === "number" ? data.next_index : data.current_index + 1;
+        const nextTarget = data.next_target || (lesson[nextIndex] ?? null);
+        if (nextTarget) {
+          setTarget(nextTarget);
+          playTargetTone(nextTarget);
         }
-        setProgress({ current: nextIndex, total: data.total || lesson.length });
+        setProgress({ current: nextIndex, total });
+        setRetries(0);
+      } else if (finished) {
+        setProgress({ current: total, total });
+        setFeedback("Lesson complete");
         setRetries(0);
       } else {
         setRetries((prev) => prev + 1);
+        if (typeof data.next_index === "number") {
+          setProgress({ current: data.next_index, total });
+        }
       }
     } catch (error) {
-      setFeedback("Backend offline");
+      const msg = error?.response?.data?.error;
+      if (msg?.includes("No active session")) {
+        setFeedback("Session expired");
+        setGuidance("Start a new session by clicking 'Start Session'.");
+      } else if (msg?.includes("Audio capture")) {
+        setFeedback("Mic error");
+        setGuidance("The server could not access the microphone. Ensure the server has mic permissions.");
+      } else {
+        setFeedback("Backend offline");
+        setGuidance("Make sure the Flask server is running on port 5000.");
+      }
     } finally {
       setListening(false);
     }
@@ -96,15 +137,19 @@ const Practice = () => {
 
   const openCalibration = () => {
     setCalibResult(null);
+    setCalibListening(false);
     setCalibOpen(true);
   };
 
   const runCalibration = async () => {
+    setCalibListening(true);
     try {
       const result = await calibration.calibrate(3.0);
       setCalibResult(result);
     } catch (err) {
       setCalibResult({ fallback: true, reason: "error" });
+    } finally {
+      setCalibListening(false);
     }
   };
 
@@ -121,6 +166,15 @@ const Practice = () => {
     notify("Reverted to default Sa (220 Hz)");
   };
 
+  const closeCalibration = () => {
+    if (calibListening) return;
+    setCalibOpen(false);
+  };
+
+  const errorTip = calibration.isCalibrated
+    ? `Sa: ${calibration.saFreq.toFixed(1)} Hz${calibration.meta?.note_name ? ` (${calibration.meta.note_name})` : ""}`
+    : "Sa: 220.0 Hz (default)";
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -130,17 +184,15 @@ const Practice = () => {
     >
       <section className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h2 className="font-display text-3xl font-semibold">Real-time Practice</h2>
-          <p className="text-white/60">
-            Follow the prompt and keep the pitch steady while the system evaluates
-            your swara accuracy.
+          <h2 className="font-display text-3xl font-semibold text-primary">Real-time Practice</h2>
+          <p className="text-secondary">
+            Listen to the reference tone, then play the swara on your violin.
+            The system evaluates your pitch accuracy.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Badge variant={calibration.isCalibrated ? "success" : "neutral"}>
-            {calibration.isCalibrated
-              ? `Sa: ${calibration.saFreq.toFixed(1)} Hz${calibration.meta?.note_name ? ` (${calibration.meta.note_name})` : ""}`
-              : "Sa: 220.0 Hz (default)"}
+            {errorTip}
           </Badge>
           <Button variant="secondary" size="sm" onClick={openCalibration}>
             <Music className="mr-1 h-4 w-4" /> Calibrate Sa
@@ -155,10 +207,15 @@ const Practice = () => {
 
       <Card>
         <CardContent className="flex flex-col items-center gap-6 text-center">
-          <p className="text-sm text-white/60">Play:</p>
-          <h1 className="font-display text-6xl font-semibold">{target}</h1>
+          <p className="text-sm text-secondary">Play:</p>
+          <h1 className="font-display text-6xl font-semibold text-primary">{target}</h1>
           <Badge variant={statusMap[feedback] || "neutral"}>{feedback}</Badge>
-          <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-white/50">
+          {guidance && (
+            <p className="max-w-lg rounded-2xl bg-card border border-subtle px-5 py-3 text-sm text-secondary leading-relaxed">
+              {guidance}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-muted">
             <span>
               Step {Math.min(progress.current + 1, progress.total)} of {progress.total}
             </span>
@@ -171,18 +228,18 @@ const Practice = () => {
             </span>
             <span>Threshold: {Math.round(threshold * 100)}%</span>
           </div>
-          <label className="flex items-center gap-2 text-xs text-white/60">
+          <label className="flex items-center gap-2 text-xs text-secondary">
             <input
               type="checkbox"
               checked={longNote}
               onChange={(event) => setLongNote(event.target.checked)}
-              className="h-4 w-4 rounded border-white/20 bg-white/5"
+              className="h-4 w-4 rounded border-subtle bg-input"
             />
             Long-note mode (3s capture, better for sustained gamakas)
           </label>
-          <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
-            <Mic className="text-aurora-400" />
-            {listening ? <AnimatedWave /> : <span>Microphone idle</span>}
+          <div className="flex items-center gap-3 rounded-2xl border border-subtle bg-card px-4 py-3">
+            <Mic className="text-accent" />
+            {listening ? <AnimatedWave /> : <span className="text-secondary">Microphone idle</span>}
           </div>
           <div className="flex flex-wrap gap-3">
             {!sessionActive ? (
@@ -191,6 +248,9 @@ const Practice = () => {
               </Button>
             ) : (
               <>
+                <Button size="lg" onClick={() => playTargetTone(target)} variant="secondary">
+                  <Play size={16} className="mr-1" /> Play Reference
+                </Button>
                 <Button size="lg" onClick={handleStep} disabled={listening}>
                   {listening ? "Listening..." : "Check Swara"}
                 </Button>
@@ -209,51 +269,65 @@ const Practice = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-night-950/80 p-4"
-            onClick={() => setCalibOpen(false)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+            onClick={closeCalibration}
           >
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(event) => event.stopPropagation()}
-              className="w-full max-w-md rounded-3xl border border-white/10 bg-night-900 p-6 shadow-2xl"
+              className="w-full max-w-md rounded-3xl border border-subtle bg-card p-6 shadow-lg"
             >
               <div className="flex items-start justify-between">
                 <div>
-                  <h3 className="font-display text-2xl font-semibold">Calibrate Sa</h3>
-                  <p className="mt-1 text-sm text-white/60">
-                    Play or hum a steady <span className="font-semibold text-white">Sa</span> for 3 seconds.
+                  <h3 className="font-display text-2xl font-semibold text-primary">Calibrate Sa</h3>
+                  <p className="mt-1 text-sm text-secondary">
+                    Play or hum a steady <span className="font-semibold text-primary">Sa</span> for 3 seconds.
                     The system will detect the tonic and use it for all swara mapping.
                   </p>
                 </div>
-                <button
-                  onClick={() => setCalibOpen(false)}
-                  className="rounded-full p-1 text-white/60 hover:bg-white/5"
-                  aria-label="Close"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+                {!calibListening && (
+                  <button
+                    onClick={() => setCalibOpen(false)}
+                    className="rounded-full p-1 text-muted hover:bg-hover"
+                    aria-label="Close"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
               </div>
 
               <div className="mt-6 space-y-4">
-                {!calibResult && (
-                  <div className="flex flex-col items-center gap-4 rounded-2xl border border-white/10 bg-white/5 p-6 text-center">
-                    <Mic className="h-8 w-8 text-aurora-400" />
-                    <p className="text-sm text-white/60">
-                      When you press <span className="font-semibold text-white">Record</span>,
-                      we'll capture 3 seconds of audio and detect the fundamental.
+                {!calibResult && !calibListening && (
+                  <div className="flex flex-col items-center gap-4 rounded-2xl border border-subtle bg-card p-6 text-center">
+                    <Mic className="h-8 w-8 text-accent" />
+                    <p className="text-sm text-secondary">
+                      Press Record and play a steady <span className="font-semibold text-primary">Sa</span> for 3 seconds.
                     </p>
-                    <Button onClick={runCalibration} disabled={calibration.isCalibrating}>
-                      {calibration.isCalibrating ? "Listening..." : "Record 3 seconds"}
+                    <Button onClick={runCalibration}>
+                      <Mic size={16} className="mr-1" /> Record 3 seconds
                     </Button>
                   </div>
                 )}
 
+                {!calibResult && calibListening && (
+                  <div className="flex flex-col items-center gap-4 rounded-2xl border border-subtle bg-card p-6 text-center">
+                    <Mic className="h-8 w-8 text-accent" />
+                    <AnimatedWave />
+                    <p className="text-sm text-secondary">
+                      Recording for 3 seconds — play a steady Sa...
+                    </p>
+                    <p className="text-xs text-muted">
+                      Hold the note steady for best results.
+                    </p>
+                  </div>
+                )}
+
                 {calibResult && calibResult.fallback && (
-                  <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm">
-                    <p className="font-semibold text-rose-300">No clear Sa detected</p>
-                    <p className="mt-1 text-white/70">
+                  <div className="rounded-2xl border border-subtle bg-error/10 p-4 text-sm">
+                    <p className="font-semibold text-error">No clear Sa detected</p>
+                    <p className="mt-1 text-secondary">
                       {calibResult.reason === "silent"
                         ? "We didn't hear anything. Move closer to the mic and try again."
                         : calibResult.reason === "no_pitch"
@@ -261,7 +335,7 @@ const Practice = () => {
                         : "Something went wrong. Please retry."}
                     </p>
                     <div className="mt-3 flex justify-end gap-2">
-                      <Button size="sm" variant="ghost" onClick={() => setCalibResult(null)}>
+                      <Button size="sm" variant="ghost" onClick={() => { setCalibResult(null); setCalibListening(false); }}>
                         <RefreshCw className="mr-1 h-3 w-3" /> Try again
                       </Button>
                     </div>
@@ -269,38 +343,38 @@ const Practice = () => {
                 )}
 
                 {calibResult && !calibResult.fallback && (
-                  <div className="space-y-3 rounded-2xl border border-white/10 bg-white/5 p-4">
+                  <div className="space-y-3 rounded-2xl border border-subtle bg-card p-4">
                     <div className="flex items-baseline justify-between">
-                      <span className="text-sm text-white/60">Detected</span>
-                      <span className="text-2xl font-semibold">
+                      <span className="text-sm text-secondary">Detected</span>
+                      <span className="text-2xl font-semibold text-primary">
                         {calibResult.sa_freq.toFixed(1)} Hz
                       </span>
                     </div>
                     <div className="flex items-baseline justify-between text-sm">
-                      <span className="text-white/60">Closest note</span>
-                      <span>{calibResult.note_name || "--"}</span>
+                      <span className="text-muted">Closest note</span>
+                      <span className="text-primary">{calibResult.note_name || "--"}</span>
                     </div>
                     <div className="flex items-baseline justify-between text-sm">
-                      <span className="text-white/60">Stability</span>
-                      <span>
+                      <span className="text-muted">Stability</span>
+                      <span className="text-primary">
                         {calibResult.stability !== undefined
                           ? `${Math.round(calibResult.stability * 100)}%`
                           : "--"}
                       </span>
                     </div>
                     <div className="flex items-baseline justify-between text-sm">
-                      <span className="text-white/60">Frames analyzed</span>
-                      <span>
+                      <span className="text-muted">Frames analyzed</span>
+                      <span className="text-primary">
                         {calibResult.valid_frames}/{calibResult.total_frames}
                       </span>
                     </div>
                     {calibResult.low_stability && (
-                      <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+                      <p className="rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning">
                         The note wavers a bit. Hold the bow more steadily for a cleaner calibration.
                       </p>
                     )}
                     <div className="mt-2 flex justify-end gap-2">
-                      <Button size="sm" variant="ghost" onClick={() => setCalibResult(null)}>
+                      <Button size="sm" variant="ghost" onClick={() => { setCalibResult(null); setCalibListening(false); }}>
                         <RefreshCw className="mr-1 h-3 w-3" /> Re-record
                       </Button>
                       <Button size="sm" onClick={confirmCalibration}>

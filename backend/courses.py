@@ -222,12 +222,81 @@ def score_quiz(chapter, answers):
     return score, per_question, total, correct
 
 
-def load_progress():
-    return {}
+def load_progress(username=""):
+    """Return the user's progress record from the database.
+
+    Falls back to an empty default when ``username`` is empty. The previous
+    implementation returned ``{}`` unconditionally, which meant every request
+    for /courses, /progress, /achievements started from a blank slate and
+    progress never appeared in the UI.
+
+    When called inside a Flask request without a username argument, the
+    current request's username is resolved automatically so existing route
+    handlers work unchanged.
+    """
+    if not username:
+        try:
+            from flask import request
+            username = _resolve_request_username(request)
+        except Exception:
+            username = ""
+    if not username:
+        return {"chapters": {}, "achievements": []}
+    return get_progress(username)
 
 
-def save_progress(progress):
-    pass
+def save_progress(progress, username=""):
+    """Persist the user's achievements set.
+
+    Chapter fields are already saved by ``record_video_completion``,
+    ``record_quiz_attempt`` etc. via direct database calls; this helper is
+    kept so callers that need to flush achievement updates have a single
+    entry point.
+    """
+    if not username:
+        try:
+            from flask import request
+            username = _resolve_request_username(request)
+        except Exception:
+            username = ""
+    if not username:
+        return
+    achievements = progress.get("achievements", []) if isinstance(progress, dict) else []
+    db_set_achievements(username, sorted(set(achievements)))
+
+
+def _resolve_request_username(req):
+    """Resolve the current username from a Flask request.
+
+    Mirrors ``api._resolve_username`` but kept here so this module stays
+    independent of the Flask app instance.
+    """
+    if not req:
+        return ""
+    payload = {}
+    raw = ""
+    try:
+        raw = (req.args.get("username") or "").strip()
+    except Exception:
+        raw = ""
+    if raw:
+        return raw[:64]
+    try:
+        user_header = req.headers.get("X-User") or ""
+        if user_header:
+            payload = json.loads(user_header)
+            raw = (payload.get("username") or "").strip()
+            if raw:
+                return raw[:64]
+    except Exception:
+        pass
+    try:
+        raw = (req.cookies.get("yana_user") or "").strip()
+    except Exception:
+        raw = ""
+    if raw:
+        return raw[:64]
+    return ""
 
 
 def user_progress(progress, username):
@@ -536,5 +605,3 @@ def find_chapter_video_zip_entry(course, chapter_id):
     if not chapter:
         return None
     return chapter.get("video_zip_entry")
-
-    return COURSE_VIDEOS_DIR

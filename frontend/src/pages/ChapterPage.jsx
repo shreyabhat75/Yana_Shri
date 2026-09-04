@@ -219,23 +219,35 @@ const ChapterPage = () => {
     if (practiceIndex >= swaras.length) return;
     setPracticeRunning(true);
     try {
-      const target = swaras[practiceIndex];
       const result = await practiceStep({
         retries: 0,
         duration: 2.0,
         sa: calibration.saFreq ?? undefined,
       });
-      const correct = result.correct;
+      const accepted = result.accepted ?? result.correct;
+      const total = result.total || swaras.length;
+      const nextIndex = typeof result.next_index === "number" ? result.next_index : practiceIndex;
+      const nextTarget = result.next_target || swaras[nextIndex] || null;
+      const finished = !!result.finished;
+
       setPracticeResults((prev) => [
         ...prev,
-        { target, detected: result.feedback, correct, pitch: result.pitch },
+        {
+          target: result.target,
+          detected: result.feedback,
+          correct: result.correct,
+          pitch: result.pitch,
+        },
       ]);
-      if (result.correct) {
-        setPracticeIndex((i) => i + 1);
+
+      if (accepted) {
+        setPracticeIndex(nextIndex);
+        if (nextTarget) setTarget(nextTarget);
       }
-      if (correct && practiceIndex + 1 >= swaras.length) {
-        const correctCount = practiceResults.filter((r) => r.correct).length + 1;
-        const accuracy = (correctCount / swaras.length) * 100;
+
+      if (finished) {
+        const correctCount = practiceResults.filter((r) => r.correct).length + (result.correct ? 1 : 0);
+        const accuracy = (correctCount / total) * 100;
         try {
           await completePractice(chapterId, accuracy);
           notify(`Practice complete: ${accuracy.toFixed(0)}% accuracy`);
@@ -284,7 +296,7 @@ const ChapterPage = () => {
       className="space-y-6"
     >
       <div className="flex items-center gap-3 text-sm text-muted">
-        <Link to="/courses" className="flex items-center gap-1 hover:text-white">
+        <Link to="/courses" className="flex items-center gap-1 hover:text-primary">
           <ArrowLeft size={14} /> Courses
         </Link>
         <ChevronRight size={14} />

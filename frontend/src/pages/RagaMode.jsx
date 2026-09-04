@@ -68,7 +68,7 @@ const RagaMode = () => {
       <section className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h2 className="font-display text-3xl font-semibold">Raga Mode</h2>
-          <p className="text-white/60">
+          <p className="text-secondary">
             Practice within the swara constraints of each raga and get instant
             raga-aware feedback.
           </p>
@@ -92,14 +92,14 @@ const RagaMode = () => {
       <Card>
         <CardContent className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
           <div className="space-y-3">
-            <label className="text-sm text-white/60">Select Raga</label>
+            <label className="text-sm text-secondary">Select Raga</label>
             <select
               value={selected}
               onChange={(event) => setSelected(event.target.value)}
-              className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white"
+              className="w-full rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary"
             >
               {Object.keys(ragas).map((name) => (
-                <option key={name} value={name} className="bg-night-950">
+                <option key={name} value={name}>
                   {name}
                 </option>
               ))}
@@ -112,12 +112,12 @@ const RagaMode = () => {
               ))}
             </div>
           </div>
-          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 p-4">
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-subtle bg-card p-4">
             <div className="space-y-2 text-sm">
-              <p className="text-white/60">Raga type</p>
-              <p className="text-lg font-semibold">{ragaInfo.type || "--"}</p>
-              <p className="text-white/50">Arohanam: {ragaInfo.arohana || "--"}</p>
-              <p className="text-white/50">Avarohanam: {ragaInfo.avarohana || "--"}</p>
+              <p className="text-secondary">Raga type</p>
+              <p className="text-lg font-semibold text-primary">{ragaInfo.type || "--"}</p>
+              <p className="text-muted">Arohanam: {ragaInfo.arohana || "--"}</p>
+              <p className="text-muted">Avarohanam: {ragaInfo.avarohana || "--"}</p>
             </div>
             <Button onClick={handlePractice} disabled={loading}>
               {loading ? "Listening..." : "Practice Note"}
@@ -129,20 +129,20 @@ const RagaMode = () => {
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
           <CardContent className="space-y-2">
-            <p className="text-sm text-white/60">Detected Swara</p>
-            <p className="text-3xl font-semibold">{detected}</p>
+            <p className="text-sm text-secondary">Detected Swara</p>
+            <p className="text-3xl font-semibold text-primary">{detected}</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="space-y-2">
-            <p className="text-sm text-white/60">Feedback</p>
-            <p className="text-lg font-semibold">{feedback}</p>
+            <p className="text-sm text-secondary">Feedback</p>
+            <p className="text-lg font-semibold text-primary">{feedback}</p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="space-y-2">
-            <p className="text-sm text-white/60">Stability Score</p>
-            <p className="text-3xl font-semibold">
+            <p className="text-sm text-secondary">Stability Score</p>
+            <p className="text-3xl font-semibold text-primary">
               {stability !== null ? stability.toFixed(2) : "--"}
             </p>
           </CardContent>

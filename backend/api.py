@@ -508,7 +508,7 @@ def save_calibration():
 
 
 @app.route("/calibrate/sa", methods=["GET"])
-def latest_calibration():
+def get_latest_calibration():
     return jsonify(latest_calibration())
 
 
@@ -677,7 +677,14 @@ def practice_step():
 
     step_index = len(current["results"])
     if step_index >= len(current["swaras"]):
-        return jsonify({"status": "completed", "message": "Lesson completed"})
+        return jsonify({
+            "status": "completed",
+            "message": "Lesson completed",
+            "finished": True,
+            "next_index": step_index,
+            "next_target": None,
+            "total": len(current["swaras"]),
+        })
 
     target = current["swaras"][step_index]
 
@@ -704,8 +711,24 @@ def practice_step():
     }
 
     confidence_threshold = 0.62
-    if correct and confidence >= confidence_threshold:
+    accepted = correct and confidence >= confidence_threshold
+
+    # Always record the attempt so the user gets feedback, but only count it
+    # toward lesson progress when both the swara matches AND the pitch is
+    # within tolerance. Without this gate, the client never advances past a
+    # borderline-correct high swara (Pa/Dha/Ni are harder to nail cleanly).
+    if accepted:
         current["results"].append(attempt)
+    current.setdefault("attempts", []).append(attempt)
+
+    advance = accepted
+    next_step_index = step_index + (1 if advance else 0)
+    next_target = (
+        current["swaras"][next_step_index]
+        if advance and next_step_index < len(current["swaras"])
+        else None
+    )
+    finished = advance and next_step_index >= len(current["swaras"])
 
     return jsonify(
         {
@@ -713,12 +736,16 @@ def practice_step():
             "feedback": feedback,
             "pitch": pitch,
             "correct": correct,
+            "accepted": accepted,
             "guidance": guidance,
             "confidence": round(confidence, 3),
             "stability_score": round(stability_score, 3) if stability_score is not None else None,
             "retry_count": retries,
             "threshold": confidence_threshold,
             "current_index": step_index,
+            "next_index": next_step_index,
+            "next_target": next_target,
+            "finished": finished,
             "total": len(current["swaras"]),
             "duration": duration,
             "sa": sa_freq,
