@@ -295,7 +295,7 @@ const Practice = () => {
                 <div>
                   <h3 className="font-display text-2xl font-semibold text-primary">Calibrate Sa</h3>
                   <p className="mt-1 text-sm text-secondary">
-                    Record a steady <span className="font-semibold text-primary">Sa</span> for 3 seconds, or enter the frequency manually if you know it (e.g. 196, 220, 247 Hz).
+                    Set your tonic so the app can recognise swaras in your tuning.
                   </p>
                 </div>
                 {!calibListening && (
@@ -309,101 +309,98 @@ const Practice = () => {
                 )}
               </div>
 
-              <div className="mt-6 space-y-4">
+              <div className="mt-5 space-y-4">
+                {/* Manual entry is the most reliable path — promoted to top */}
+                <div className="rounded-2xl border border-subtle bg-card p-4">
+                  <label className="text-sm font-semibold text-primary">
+                    Enter your Sa frequency (Hz)
+                  </label>
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="60"
+                      max="1500"
+                      value={manualSa}
+                      onChange={(event) => setManualSa(event.target.value)}
+                      placeholder="e.g. 220"
+                      className="flex-1 rounded-lg border border-subtle bg-input px-3 py-2 text-sm text-primary"
+                    />
+                    <Button size="sm" onClick={applyManualSa}>
+                      Apply
+                    </Button>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {[
+                      { label: "A3 · 220", value: 220 },
+                      { label: "G3 · 196", value: 196 },
+                      { label: "B3 · 247", value: 246.94 },
+                      { label: "C4 · 262", value: 261.63 },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          setManualSa(String(preset.value));
+                          calibration.setManual(preset.value);
+                          setCalibOpen(false);
+                          notify(`Sa set to ${preset.label}`);
+                        }}
+                        className="rounded-lg border border-subtle bg-card px-2.5 py-1 text-xs text-secondary hover:border-hover"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-xs text-muted">
+                    Tip: use a phone tuner app to find your violin's Sa.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3 text-xs text-muted">
+                  <div className="h-px flex-1 bg-border" />
+                  <span>or record</span>
+                  <div className="h-px flex-1 bg-border" />
+                </div>
+
+                {/* Recording block — separate, single-purpose */}
                 {!calibResult && !calibListening && (
-                  <>
-                    <div className="flex flex-col items-center gap-4 rounded-2xl border border-subtle bg-card p-6 text-center">
-                      <Mic className="h-8 w-8 text-accent" />
-                      <p className="text-sm text-secondary">
-                        Press <span className="font-semibold text-primary">Record</span> and play a steady Sa for 3 seconds.
-                      </p>
-                      <Button onClick={runCalibration}>
-                        <Mic size={16} className="mr-1" /> Record 3 seconds
-                      </Button>
-                    </div>
-
-                    <div className="flex items-center gap-3 text-xs text-muted">
-                      <div className="h-px flex-1 bg-border" />
-                      <span>OR</span>
-                      <div className="h-px flex-1 bg-border" />
-                    </div>
-
-                    <div className="rounded-2xl border border-subtle bg-card p-4">
-                      <label className="text-sm text-secondary">Enter Sa manually (Hz)</label>
-                      <div className="mt-2 flex gap-2">
-                        <input
-                          type="number"
-                          step="0.1"
-                          min="60"
-                          max="1500"
-                          value={manualSa}
-                          onChange={(event) => setManualSa(event.target.value)}
-                          placeholder="e.g. 220"
-                          className="flex-1 rounded-lg border border-subtle bg-input px-3 py-2 text-sm text-primary"
-                        />
-                        <Button size="sm" onClick={applyManualSa}>
-                          Apply
-                        </Button>
-                      </div>
-                      <p className="mt-2 text-xs text-muted">
-                        Common: A3=220, G3=196, B3=247. Press a tuner on your phone if unsure.
-                      </p>
-                    </div>
-                  </>
+                  <div className="flex flex-col items-center gap-3 rounded-2xl border border-subtle bg-card p-5 text-center">
+                    <Mic className="h-7 w-7 text-accent" />
+                    <p className="text-sm text-secondary">
+                      Play a steady Sa for 3 seconds. The mic captures from your computer.
+                    </p>
+                    <Button onClick={runCalibration} size="sm" variant="secondary">
+                      <Mic size={16} className="mr-1" /> Record
+                    </Button>
+                  </div>
                 )}
 
                 {!calibResult && calibListening && (
-                  <div className="flex flex-col items-center gap-4 rounded-2xl border border-subtle bg-card p-6 text-center">
-                    <Mic className="h-8 w-8 text-accent" />
+                  <div className="flex flex-col items-center gap-3 rounded-2xl border border-subtle bg-card p-5 text-center">
+                    <Mic className="h-7 w-7 text-accent" />
                     <AnimatedWave />
-                    <p className="text-sm text-secondary">
-                      Recording for 3 seconds — play a steady Sa...
-                    </p>
-                    <p className="text-xs text-muted">
-                      Hold the note steady for best results.
-                    </p>
+                    <p className="text-sm text-secondary">Listening — play a steady Sa...</p>
                   </div>
                 )}
 
                 {calibResult && calibResult.fallback && (
-                  <>
-                    <div
-                      className="rounded-2xl border p-4 text-sm"
-                      style={{
-                        borderColor: "var(--error)",
-                        backgroundColor: "color-mix(in srgb, var(--error) 12%, transparent)",
-                      }}
-                    >
-                      <p className="font-semibold text-error">No clear Sa detected</p>
-                      <p className="mt-1 text-secondary">
-                        {calibResult.reason === "silent"
-                          ? "We didn't hear anything. Move closer to the mic and try again."
-                          : calibResult.reason === "no_pitch"
-                          ? "We couldn't extract a steady pitch. Try a clearer, sustained tone."
-                          : "Something went wrong. Please retry."}
-                      </p>
-                    </div>
-
-                    <div className="rounded-2xl border border-subtle bg-card p-4">
-                      <label className="text-sm text-secondary">Enter Sa manually (Hz)</label>
-                      <div className="mt-2 flex gap-2">
-                        <input
-                          type="number"
-                          step="0.1"
-                          min="60"
-                          max="1500"
-                          value={manualSa}
-                          onChange={(event) => setManualSa(event.target.value)}
-                          placeholder="e.g. 220"
-                          className="flex-1 rounded-lg border border-subtle bg-input px-3 py-2 text-sm text-primary"
-                        />
-                        <Button size="sm" onClick={applyManualSa}>
-                          Apply
-                        </Button>
-                      </div>
-                    </div>
-
-                    <div className="flex justify-end gap-2">
+                  <div
+                    className="rounded-2xl border p-3 text-sm"
+                    style={{
+                      borderColor: "var(--error)",
+                      backgroundColor: "color-mix(in srgb, var(--error) 10%, transparent)",
+                    }}
+                  >
+                    <p className="font-semibold text-error">Couldn't detect a Sa</p>
+                    <p className="mt-1 text-xs text-secondary">
+                      {calibResult.reason === "silent"
+                        ? `Mic level too low (rms ${calibResult.rms ?? "?"}). Use the manual entry above — that's the most reliable.`
+                        : calibResult.reason === "no_pitch"
+                        ? "Mic heard sound but no clear pitch. Try a louder, steadier note, or use manual entry above."
+                        : "Something went wrong. Use the manual entry above."}
+                    </p>
+                    <div className="mt-2 flex justify-end">
                       <Button
                         size="sm"
                         variant="ghost"
@@ -415,19 +412,19 @@ const Practice = () => {
                         <RefreshCw className="mr-1 h-3 w-3" /> Try again
                       </Button>
                     </div>
-                  </>
+                  </div>
                 )}
 
                 {calibResult && !calibResult.fallback && (
-                  <div className="space-y-3 rounded-2xl border border-subtle bg-card p-4">
+                  <div className="space-y-2 rounded-2xl border border-subtle bg-card p-4">
                     <div className="flex items-baseline justify-between">
                       <span className="text-sm text-secondary">Detected</span>
-                      <span className="text-2xl font-semibold text-primary">
+                      <span className="text-xl font-semibold text-primary">
                         {calibResult.sa_freq.toFixed(1)} Hz
                       </span>
                     </div>
                     <div className="flex items-baseline justify-between text-sm">
-                      <span className="text-muted">Closest note</span>
+                      <span className="text-muted">Note</span>
                       <span className="text-primary">{calibResult.note_name || "--"}</span>
                     </div>
                     <div className="flex items-baseline justify-between text-sm">
@@ -436,12 +433,6 @@ const Practice = () => {
                         {calibResult.stability !== undefined
                           ? `${Math.round(calibResult.stability * 100)}%`
                           : "--"}
-                      </span>
-                    </div>
-                    <div className="flex items-baseline justify-between text-sm">
-                      <span className="text-muted">Frames analyzed</span>
-                      <span className="text-primary">
-                        {calibResult.valid_frames}/{calibResult.total_frames}
                       </span>
                     </div>
                     {calibResult.low_stability && (
@@ -453,10 +444,10 @@ const Practice = () => {
                             "color-mix(in srgb, var(--warning) 15%, transparent)",
                         }}
                       >
-                        The note wavers a bit. Hold the bow more steadily for a cleaner calibration.
+                        Note wavers a bit. Manual entry above may be more reliable.
                       </p>
                     )}
-                    <div className="mt-2 flex justify-end gap-2">
+                    <div className="flex justify-end gap-2 pt-1">
                       <Button
                         size="sm"
                         variant="ghost"
@@ -465,7 +456,7 @@ const Practice = () => {
                           setCalibListening(false);
                         }}
                       >
-                        <RefreshCw className="mr-1 h-3 w-3" /> Re-record
+                        Re-record
                       </Button>
                       <Button size="sm" onClick={confirmCalibration}>
                         Use this Sa

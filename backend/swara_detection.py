@@ -79,7 +79,8 @@ def detect_sa(
     fmin=80.0,
     fmax=1000.0,
     min_stability=0.6,
-    rms_threshold=0.05,
+    rms_threshold=0.005,
+    target_peak=0.5,
 ):
     """Detect the tonic (Sa) from a sustained-note recording.
 
@@ -90,6 +91,10 @@ def detect_sa(
       - valid_frames: number of frames that contributed to the estimate
       - total_frames: total frames in the analysis
       - fallback: True if no usable pitch was found and we returned the default
+
+    The RMS threshold is intentionally low (0.005) because laptop mics
+    typically deliver 0.001-0.05 RMS even with a violin close to the mic.
+    We also apply automatic gain so a quiet signal can still drive YIN.
     """
     if audio is None or len(audio) == 0:
         return {
@@ -107,6 +112,8 @@ def detect_sa(
     signal = np.asarray(audio, dtype=np.float32)
 
     rms = float(np.sqrt(np.mean(np.square(signal)))) if signal.size else 0.0
+    peak = float(np.max(np.abs(signal))) if signal.size else 0.0
+
     if rms < rms_threshold:
         return {
             "sa_freq": SA_FREQ,
@@ -117,7 +124,17 @@ def detect_sa(
             "fallback": True,
             "reason": "silent",
             "rms": round(rms, 5),
+            "peak": round(peak, 5),
         }
+
+    # Automatic gain: if peak is below target, amplify proportionally so
+    # YIN's difference function has a strong signal. Cap the gain so we
+    # don't blow up pure noise.
+    if peak > 0 and peak < target_peak:
+        gain = min(target_peak / peak, 50.0)
+        signal = signal * gain
+        rms = float(np.sqrt(np.mean(np.square(signal))))
+        peak = float(np.max(np.abs(signal)))
 
     pitch = librosa.yin(
         signal,
@@ -142,6 +159,7 @@ def detect_sa(
             "fallback": True,
             "reason": "no_pitch",
             "rms": round(rms, 5),
+            "peak": round(peak, 5),
         }
 
     sa_freq = float(np.median(cleaned))
@@ -156,4 +174,5 @@ def detect_sa(
         "fallback": False,
         "low_stability": stability < min_stability,
         "rms": round(rms, 5),
+        "peak": round(peak, 5),
     }
