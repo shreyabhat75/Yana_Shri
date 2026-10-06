@@ -54,6 +54,7 @@ from utils import (
     SA_FREQ,
     LESSONS,
     RAG_BOOKS,
+    SWARA_VARIANT_RATIOS,
     ensure_dir,
     EXTRACTED_LESSONS_DIR,
 )
@@ -292,12 +293,17 @@ def write_json(path, payload):
         json.dump(payload, file, indent=2)
 
 
-def detect_swaras_from_file(file_path, allowed_swaras=None):
+def detect_swaras_from_file(file_path, allowed_swaras=None, sa_freq=None):
     y, sr = load_audio(file_path)
     pitch = detect_pitch(y, sr)
     pitch = smooth_pitch(pitch)
-    detected = pitch_to_swaras(pitch, sa_freq=SA_FREQ, allowed_swaras=allowed_swaras)
-    summarized = summarize_swaras(detected, min_run=4)
+    
+    # Apply noise gate to filter out silence/background
+    energy = energy_per_frame(y)
+    pitch = noise_gate(pitch, energy, threshold=0.01)
+    
+    detected = pitch_to_swaras(pitch, sa_freq=sa_freq or SA_FREQ, allowed_swaras=allowed_swaras)
+    summarized = summarize_swaras(detected, min_run=3)
     return {
         "pitch": pitch,
         "swaras": detected,
@@ -386,20 +392,28 @@ def upload():
         audio_path = upload_path
 
     raga = (request.form.get("raga") or "").strip()
+    sa_freq = _resolve_sa(request.form.get("sa"))
+
     allowed_swaras = None
+    expected_swaras = None
     if raga:
         ragas_data = load_ragas()
         raga_info = ragas_data.get(raga)
         if raga_info:
             allowed_swaras = raga_info.get("swaras")
+            arohana = raga_info.get("arohana", "")
+            if arohana:
+                expected_swaras = arohana.split()
 
-    detection = detect_swaras_from_file(audio_path, allowed_swaras=allowed_swaras)
+    if not expected_swaras:
+        expected_swaras = LESSONS["lesson1"]
+
+    detection = detect_swaras_from_file(audio_path, allowed_swaras=allowed_swaras, sa_freq=sa_freq)
     detected_swaras = detection["swaras"]
-    expected_swaras = LESSONS["lesson1"]
     evaluation = evaluate_performance(detected_swaras, expected_swaras)
 
     plot_path = os.path.join(OUTPUT_DIR, "pitch_plot.png")
-    save_pitch_plot(detection["pitch"], detection["sr"], SA_FREQ, plot_path)
+    save_pitch_plot(detection["pitch"], detection["sr"], sa_freq, plot_path)
 
     graph_data_url = None
     try:
@@ -440,6 +454,8 @@ def upload():
             "summary": detection["summary"],
             "raga": raga or None,
             "out_of_bounds": out_of_bounds,
+            "sa_freq": sa_freq,
+            "expected_swaras": expected_swaras,
         }
     )
 
@@ -710,21 +726,26 @@ def practice_step():
         "timestamp": datetime.utcnow().isoformat() + "Z",
     }
 
-    confidence_threshold = 0.62
+    confidence_threshold = 0.40
     # The confidence gate is intentionally lenient so a beginner can advance
     # even if their pitch is a bit off. Two adjustments make the gate fair:
     #   1. If the algorithm identified the *correct swara* (detected == target)
-    #      but the user is slightly sharp/flat, we still accept it after a
-    #      small grace band (1 - deviation_ratio * 4) instead of * 6. This
-    #      lets Pa/Dha/Ni (which are harder to nail) advance normally.
+    #      but the user is slightly sharp/flat, we still accept it with a
+    #      much lower threshold. This lets Pa/Dha/Ni (which are harder to nail)
+    #      advance normally.
     #   2. After 2 retries on the same swara, relax the threshold further so
     #      the user is never permanently stuck.
     confidence_threshold_adjusted = confidence_threshold
     if correct:
-        confidence_threshold_adjusted = max(0.35, confidence_threshold - 0.15)
+        confidence_threshold_adjusted = max(0.25, confidence_threshold - 0.15)
     if retries and retries >= 2:
-        confidence_threshold_adjusted = max(0.25, confidence_threshold_adjusted - 0.1)
-    accepted = correct and confidence >= confidence_threshold_adjusted
+        confidence_threshold_adjusted = max(0.15, confidence_threshold_adjusted - 0.1)
+    # If the detected swara matches the target, accept even with lower confidence
+    # (the user played the right note, just slightly out of tune)
+    if correct:
+        accepted = confidence >= confidence_threshold_adjusted
+    else:
+        accepted = False
 
     # Always record the attempt so the user gets feedback, but only count it
     # toward lesson progress when both the swara matches AND the pitch is
@@ -948,6 +969,7 @@ def upload_lesson():
 
     lesson_name = request.form.get("lesson_name") or f"custom_{uuid.uuid4().hex[:6]}"
     raga = request.form.get("raga") or "unknown"
+    sa_freq = _resolve_sa(request.form.get("sa"))
 
     ensure_dir(EXTRACTED_LESSONS_DIR)
     filename = secure_filename(file.filename)
@@ -961,7 +983,8 @@ def upload_lesson():
     else:
         audio_path = upload_path
 
-    detection = detect_swaras_from_file(audio_path)
+    # Use sa_freq for detection if provided
+    detection = detect_swaras_from_file(audio_path, sa_freq=sa_freq)
     swara_summary = detection["summary"] or []
 
     meta = {
@@ -970,6 +993,7 @@ def upload_lesson():
         "swaras": swara_summary,
         "source": filename,
         "created_at": datetime.utcnow().isoformat() + "Z",
+        "sa_freq": sa_freq,
     }
 
     lesson_registry[lesson_name] = meta
@@ -1018,7 +1042,46 @@ def raga_practice():
 
     sa_freq = _resolve_sa(payload.get("sa"))
 
-    target = exercise[0]
+    # Use session state for sequential practice
+    session_id = payload.get("session_id")
+    if not session_id:
+        # Start new session
+        session_id = uuid.uuid4().hex
+        session_state["current"] = {
+            "session_id": session_id,
+            "start_time": datetime.utcnow().isoformat() + "Z",
+            "raga": raga,
+            "exercise": exercise,
+            "index": 0,
+            "results": [],
+        }
+    else:
+        # Resume existing session
+        current = session_state.get("current")
+        if not current or current.get("session_id") != session_id:
+            return jsonify({"error": "Invalid or expired session"}), 400
+        if current.get("raga") != raga:
+            return jsonify({"error": "Session is for a different raga"}), 400
+
+    current = session_state["current"]
+    step_index = current["index"]
+
+    if step_index >= len(exercise):
+        return jsonify({
+            "status": "completed",
+            "message": "Raga practice completed",
+            "finished": True,
+            "total": len(exercise),
+            "session_id": session_id,
+        })
+
+    target = exercise[step_index]
+
+    # Raga-specific swarasthana (e.g. Malahari uses Ri1, not the default Ri2)
+    variants = raga_info.get("variants") or []
+    target_label = variants[step_index] if step_index < len(variants) else target
+    expected_ratio = SWARA_VARIANT_RATIOS.get(target_label)
+
     try:
         audio = record_audio()
         pitch, stability_score = realtime_detect_pitch(audio)
@@ -1026,15 +1089,68 @@ def raga_practice():
         return jsonify({"error": "Audio capture failed"}), 500
 
     detected = freq_to_swara(pitch, sa_freq=sa_freq)
-    feedback = "Correct" if detected == target else "Try Again"
+    feedback, confidence = feedback_for_pitch(
+        pitch, target, sa_freq=sa_freq, expected_ratio=expected_ratio
+    )
     if detected and detected not in raga_info.get("swaras", []):
         feedback = f"{detected} is not part of {raga}"
 
-    return jsonify({
+    correct = feedback == "Correct"
+    guidance = guidance_for_feedback(
+        feedback, pitch, target, sa_freq, stability_score, confidence,
+        expected_ratio=expected_ratio,
+    )
+
+    attempt = {
         "target": target,
         "detected": detected,
         "feedback": feedback,
+        "pitch": pitch,
+        "correct": correct,
+        "guidance": guidance,
+        "confidence": round(confidence, 3),
         "stability_score": round(stability_score, 3) if stability_score is not None else None,
+        "timestamp": datetime.utcnow().isoformat() + "Z",
+    }
+
+    # More lenient acceptance for raga practice - use same logic as practice-step
+    confidence_threshold = 0.35
+    confidence_threshold_adjusted = max(0.20, confidence_threshold - 0.15) if correct else confidence_threshold
+    # After 2+ retries on same swara, relax further
+    retries = sum(1 for a in current.get("attempts", []) if a.get("target") == target)
+    if retries >= 2:
+        confidence_threshold_adjusted = max(0.10, confidence_threshold_adjusted - 0.1)
+    accepted = correct and confidence >= confidence_threshold_adjusted
+
+    if accepted:
+        current["results"].append(attempt)
+    current.setdefault("attempts", []).append(attempt)
+
+    advance = accepted
+    next_step_index = step_index + (1 if advance else 0)
+    next_target = exercise[next_step_index] if advance and next_step_index < len(exercise) else None
+    finished = advance and next_step_index >= len(exercise)
+
+    current["index"] = next_step_index
+
+    return jsonify({
+        "session_id": session_id,
+        "target": target,
+        "target_label": target_label,
+        "detected": detected,
+        "feedback": feedback,
+        "pitch": pitch,
+        "correct": correct,
+        "accepted": accepted,
+        "guidance": guidance,
+        "confidence": round(confidence, 3),
+        "stability_score": round(stability_score, 3) if stability_score is not None else None,
+        "threshold_used": round(confidence_threshold_adjusted, 2),
+        "current_index": step_index,
+        "next_index": next_step_index,
+        "next_target": next_target,
+        "finished": finished,
+        "total": len(exercise),
         "sa": sa_freq,
     })
 

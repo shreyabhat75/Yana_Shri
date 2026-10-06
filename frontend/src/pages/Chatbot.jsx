@@ -27,9 +27,9 @@ const MarkdownContent = ({ content }) => (
         ul: ({ children }) => <ul className="mb-2 list-disc pl-5 space-y-1">{children}</ul>,
         ol: ({ children }) => <ol className="mb-2 list-decimal pl-5 space-y-1">{children}</ol>,
         li: ({ children }) => <li className="leading-relaxed">{children}</li>,
-        strong: ({ children }) => <strong className="font-semibold text-white">{children}</strong>,
+        strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
         code: ({ children }) => (
-          <code className="rounded bg-white/10 px-1.5 py-0.5 text-xs font-mono">{children}</code>
+          <code className="rounded bg-hover px-1.5 py-0.5 text-xs font-mono">{children}</code>
         ),
         h1: ({ children }) => <h1 className="mb-2 text-base font-semibold">{children}</h1>,
         h2: ({ children }) => <h2 className="mb-2 text-sm font-semibold">{children}</h2>,
@@ -96,7 +96,7 @@ const Chatbot = () => {
     }
   };
 
-  const statusColor = status === "ready" ? "bg-aurora-400" : status === "building" ? "bg-amber-400" : "bg-rose-500";
+  const statusColor = status === "ready" ? "bg-success" : status === "building" ? "bg-warning" : "bg-error";
   const statusLabel = status === "ready" ? "Ready" : status === "building" ? "Building index" : "Idle";
 
   return (
@@ -107,16 +107,16 @@ const Chatbot = () => {
       className="space-y-6"
     >
       <section>
-        <h2 className="font-display text-3xl font-semibold">Knowledge Assistant</h2>
-        <p className="text-white/60">
+        <h2 className="font-display text-3xl font-semibold text-primary">Knowledge Assistant</h2>
+        <p className="text-secondary">
           Ask questions about Carnatic violin, raga theory, and techniques.
         </p>
       </section>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-subtle bg-card px-4 py-3 text-sm shadow-card">
         <div className="flex items-center gap-2">
           <span className={`h-2 w-2 rounded-full ${statusColor}`} />
-          <span className="text-white/70">Index: {statusLabel}</span>
+          <span className="text-secondary">Index: {statusLabel}</span>
         </div>
         <Button
           variant="secondary"
@@ -134,7 +134,7 @@ const Chatbot = () => {
           <div className="flex-1 space-y-4 overflow-y-auto pr-2">
             {showSuggestions && messages.length === 1 && (
               <div className="mb-4">
-                <p className="mb-3 flex items-center gap-2 text-sm text-white/50">
+                <p className="mb-3 flex items-center gap-2 text-sm text-muted">
                   <Sparkles size={14} /> Try asking:
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -142,7 +142,7 @@ const Chatbot = () => {
                     <button
                       key={i}
                       onClick={() => handleSuggestion(s)}
-                      className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white/70 transition hover:border-aurora-500/30 hover:bg-aurora-500/10 hover:text-aurora-400"
+                      className="rounded-full border border-subtle bg-card px-3 py-1.5 text-xs text-secondary transition hover:border-hover hover:bg-accent-light hover:text-accent"
                     >
                       {s}
                     </button>
@@ -157,10 +157,10 @@ const Chatbot = () => {
                 className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm shadow-glass ${
+                  className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm shadow-card ${
                     message.role === "user"
-                      ? "bg-aurora-500/20 text-aurora-100"
-                      : "bg-white/5 text-white/80"
+                      ? "bg-accent text-white"
+                      : "bg-card text-primary border border-subtle"
                   }`}
                 >
                   {message.role === "user" ? (
@@ -169,11 +169,11 @@ const Chatbot = () => {
                     <MarkdownContent content={message.content} />
                   )}
                   {message.role === "assistant" && message.sources?.length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-2 border-t border-white/10 pt-2">
+                    <div className="mt-3 flex flex-wrap gap-2 border-t border-subtle pt-2">
                       {message.sources.map((source, si) => (
                         <span
                           key={si}
-                          className="rounded-full bg-white/8 px-2 py-0.5 text-[10px] uppercase tracking-wide text-white/50"
+                          className="rounded-full bg-hover px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted"
                           title={source.label}
                         >
                           {source.label || `p. ${source.page}`}
@@ -187,7 +187,7 @@ const Chatbot = () => {
 
             {loading && (
               <div className="flex justify-start">
-                <div className="rounded-2xl bg-white/5 px-4 py-3 text-sm text-white/50">
+                <div className="rounded-2xl bg-card border border-subtle px-4 py-3 text-sm text-muted shadow-card">
                   <span className="inline-flex gap-1">
                     <span className="animate-bounce">.</span>
                     <span className="animate-bounce" style={{ animationDelay: "0.15s" }}>.</span>
@@ -204,7 +204,7 @@ const Chatbot = () => {
               value={input}
               onChange={(event) => setInput(event.target.value)}
               placeholder="Ask about swaras, ragas, techniques..."
-              className="flex-1 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white outline-none transition focus:border-aurora-500/50"
+              className="flex-1 rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary placeholder:text-muted outline-none transition focus:border-accent"
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey) {
                   event.preventDefault();

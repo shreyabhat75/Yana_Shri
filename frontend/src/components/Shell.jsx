@@ -19,18 +19,12 @@ const Shell = ({ children }) => {
           setOnline(data?.status === "ok" || data?.status === "running");
         }
       } catch (error) {
-        if (mounted) {
-          setOnline(false);
-        }
+        if (mounted) setOnline(false);
       }
     };
-
     ping();
     const interval = setInterval(ping, 8000);
-    return () => {
-      mounted = false;
-      clearInterval(interval);
-    };
+    return () => { mounted = false; clearInterval(interval); };
   }, []);
 
   return (
@@ -40,12 +34,12 @@ const Shell = ({ children }) => {
         <main className="flex-1 px-6 py-8 lg:px-10">
           <div className="mb-6 flex items-center justify-end gap-3">
             {user && (
-              <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs">
-                <User size={14} className="text-white/50" />
-                <span className="text-white/70">{user.name || user.username}</span>
+              <div className="flex items-center gap-2 rounded-full border border-subtle bg-card px-3 py-1.5 text-xs">
+                <User size={14} className="text-muted" />
+                <span className="text-secondary">{user.name || user.username}</span>
                 <button
                   onClick={logout}
-                  className="ml-1 rounded-full p-1 text-white/40 hover:bg-white/10 hover:text-rose-400 transition"
+                  className="ml-1 rounded-full p-1 text-muted hover:bg-hover hover:text-error transition"
                   title="Logout"
                 >
                   <LogOut size={14} />
@@ -53,13 +47,13 @@ const Shell = ({ children }) => {
               </div>
             )}
             <ThemeToggle />
-            <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs">
+            <div className="flex items-center gap-2 rounded-full border border-subtle bg-card px-3 py-1 text-xs">
               <span
                 className={`h-2 w-2 rounded-full ${
-                  online ? "bg-aurora-400" : "bg-rose-500"
+                  online ? "bg-success" : "bg-error"
                 }`}
               />
-              <span className="text-white/70">
+              <span className="text-secondary">
                 Backend {online ? "Connected" : "Offline"}
               </span>
             </div>

@@ -23,7 +23,8 @@ const Practice = () => {
   const [target, setTarget] = useState("Sa");
   const [progress, setProgress] = useState({ current: 0, total: 5 });
   const [sessionActive, setSessionActive] = useState(false);
-  const [lesson, setLesson] = useState(["Sa", "Ri", "Ga", "Ma", "Pa"]);
+  const [lesson, setLesson] = useState(["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni", "Sa'"]);
+  const [selectedLesson, setSelectedLesson] = useState("lesson1");
   const [confidence, setConfidence] = useState(null);
   const [stability, setStability] = useState(null);
   const [retries, setRetries] = useState(0);
@@ -50,10 +51,10 @@ const Practice = () => {
 
   const handleStartSession = async () => {
     try {
-      const data = await startSession("lesson1");
+      const data = await startSession(selectedLesson);
       setLesson(data.swaras || lesson);
       setTarget(data.swaras ? data.swaras[0] : "Sa");
-      setProgress({ current: 0, total: data.swaras?.length || 5 });
+      setProgress({ current: 0, total: data.swaras?.length || 8 });
       setConfidence(null);
       setStability(null);
       setRetries(0);
@@ -223,7 +224,7 @@ const Practice = () => {
           <h1 className="font-display text-6xl font-semibold text-primary">{target}</h1>
           <Badge variant={statusMap[feedback] || "neutral"}>{feedback}</Badge>
           {guidance && (
-            <p className="max-w-lg rounded-2xl bg-card border border-subtle px-5 py-3 text-sm text-secondary leading-relaxed">
+            <p className="max-w-lg rounded-2xl bg-hover border border-subtle px-5 py-3 text-sm text-secondary leading-relaxed">
               {guidance}
             </p>
           )}
@@ -255,9 +256,20 @@ const Practice = () => {
           </div>
           <div className="flex flex-wrap gap-3">
             {!sessionActive ? (
-              <Button size="lg" onClick={handleStartSession}>
-                Start Session
-              </Button>
+              <>
+                <select
+                  value={selectedLesson}
+                  onChange={(e) => setSelectedLesson(e.target.value)}
+                  className="rounded-lg border border-subtle bg-input px-3 py-2 text-sm text-primary min-w-[180px]"
+                >
+                  <option value="lesson1">Lesson 1: Full Saptak (8 swaras)</option>
+                  <option value="lesson2">Lesson 2: Full Saptak (8 swaras)</option>
+                  <option value="lesson3">Lesson 3: 7 Swaras (no upper Sa)</option>
+                </select>
+                <Button size="lg" onClick={handleStartSession}>
+                  Start Session
+                </Button>
+              </>
             ) : (
               <>
                 <Button size="lg" onClick={() => playTargetTone(target)} variant="secondary">
@@ -289,7 +301,7 @@ const Practice = () => {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               onClick={(event) => event.stopPropagation()}
-              className="w-full max-w-md rounded-3xl border border-subtle bg-card p-6 shadow-lg"
+              className="w-full max-w-md max-h-[calc(100vh-2rem)] overflow-y-auto rounded-3xl border border-subtle bg-modal p-6 shadow-lg"
             >
               <div className="flex items-start justify-between">
                 <div>
@@ -311,7 +323,7 @@ const Practice = () => {
 
               <div className="mt-5 space-y-4">
                 {/* Manual entry is the most reliable path — promoted to top */}
-                <div className="rounded-2xl border border-subtle bg-card p-4">
+                <div className="rounded-2xl border border-subtle bg-hover p-4">
                   <label className="text-sm font-semibold text-primary">
                     Enter your Sa frequency (Hz)
                   </label>
@@ -365,7 +377,7 @@ const Practice = () => {
 
                 {/* Recording block — separate, single-purpose */}
                 {!calibResult && !calibListening && (
-                  <div className="flex flex-col items-center gap-3 rounded-2xl border border-subtle bg-card p-5 text-center">
+                  <div className="flex flex-col items-center gap-3 rounded-2xl border border-subtle bg-hover p-5 text-center">
                     <Mic className="h-7 w-7 text-accent" />
                     <p className="text-sm text-secondary">
                       Play a steady Sa for 3 seconds. The mic captures from your computer.
@@ -377,7 +389,7 @@ const Practice = () => {
                 )}
 
                 {!calibResult && calibListening && (
-                  <div className="flex flex-col items-center gap-3 rounded-2xl border border-subtle bg-card p-5 text-center">
+                  <div className="flex flex-col items-center gap-3 rounded-2xl border border-subtle bg-hover p-5 text-center">
                     <Mic className="h-7 w-7 text-accent" />
                     <AnimatedWave />
                     <p className="text-sm text-secondary">Listening — play a steady Sa...</p>
@@ -416,7 +428,7 @@ const Practice = () => {
                 )}
 
                 {calibResult && !calibResult.fallback && (
-                  <div className="space-y-2 rounded-2xl border border-subtle bg-card p-4">
+                  <div className="space-y-2 rounded-2xl border border-subtle bg-hover p-4">
                     <div className="flex items-baseline justify-between">
                       <span className="text-sm text-secondary">Detected</span>
                       <span className="text-xl font-semibold text-primary">

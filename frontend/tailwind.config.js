@@ -31,6 +31,7 @@ export default {
       boxShadow: {
         glow: "0 0 40px rgba(94, 234, 212, 0.25)",
         glass: "0 12px 32px rgba(0, 0, 0, 0.35)",
+        "glass-light": "0 4px 24px rgba(0, 0, 0, 0.06)",
       },
       borderRadius: {
         "2xl": "1.25rem",

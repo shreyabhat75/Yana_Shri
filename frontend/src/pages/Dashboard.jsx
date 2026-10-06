@@ -70,11 +70,11 @@ const Dashboard = () => {
     >
       <section className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <p className="text-white/60">Welcome back 🎻</p>
+          <p className="text-secondary">Welcome back 🎻</p>
           <h2 className="font-display text-4xl font-semibold">
             Master your Carnatic violin journey
           </h2>
-          <p className="text-sm text-white/60">
+          <p className="text-sm text-secondary">
             Yana Shri • Your Carnatic Violin Companion 🎻
           </p>
         </div>
@@ -115,7 +115,7 @@ const Dashboard = () => {
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="flex items-center gap-2 text-lg font-semibold">
-                <BookOpen className="h-5 w-5 text-aurora-400" /> Course Progress
+                <BookOpen className="h-5 w-5 text-accent" /> Course Progress
               </h3>
               <Button
                 size="sm"
@@ -128,18 +128,18 @@ const Dashboard = () => {
             {progress ? (
               <div className="space-y-3">
                 <div className="flex items-baseline justify-between">
-                  <span className="text-sm text-white/60">Completion</span>
-                  <span className="text-2xl font-semibold text-aurora-400">
+                  <span className="text-sm text-secondary">Completion</span>
+                  <span className="text-2xl font-semibold text-accent">
                     {progress.completion_percent}%
                   </span>
                 </div>
-                <div className="h-2 overflow-hidden rounded-full bg-white/10">
+                <div className="h-2 overflow-hidden rounded-full bg-hover">
                   <div
                     className="h-full bg-gradient-to-r from-aurora-400 to-ember-500"
                     style={{ width: `${progress.completion_percent}%` }}
                   />
                 </div>
-                <p className="text-xs text-white/50">
+                <p className="text-xs text-muted">
                   {progress.completed_chapters} of {progress.total_chapters} chapters complete
                 </p>
                 <div className="space-y-2">
@@ -148,10 +148,10 @@ const Dashboard = () => {
                       key={chapter.id}
                       type="button"
                       onClick={() => navigate(`/courses/${chapter.id}`)}
-                      className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-left text-sm transition hover:border-white/20"
+                      className="flex w-full items-center justify-between rounded-xl border border-subtle bg-card px-3 py-2 text-left text-sm transition hover:border-hover"
                     >
                       <span className="font-semibold">Ch {chapter.id}: {chapter.title}</span>
-                      <span className="text-xs text-white/50">
+                      <span className="text-xs text-muted">
                         {chapter.completed
                           ? "✓ Done"
                           : chapter.practice_completed
@@ -167,7 +167,7 @@ const Dashboard = () => {
                 </div>
               </div>
             ) : (
-              <p className="text-sm text-white/60">
+              <p className="text-sm text-secondary">
                 Log in to track your course progress.
               </p>
             )}
@@ -184,18 +184,18 @@ const Dashboard = () => {
                 {progress.achievements.map((badge) => (
                   <div
                     key={badge.id}
-                    className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 p-3 text-sm"
+                    className="flex items-center gap-2 rounded-xl border border-subtle bg-card p-3 text-sm"
                   >
                     <span className="text-xl">{badge.icon}</span>
                     <div>
                       <p className="font-semibold">{badge.label}</p>
-                      <p className="text-xs text-white/50">{badge.description}</p>
+                      <p className="text-xs text-muted">{badge.description}</p>
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-white/60">
+              <p className="text-sm text-secondary">
                 Complete chapters to unlock badges: 📚 Chapter Master · 🎻 Swara Expert · 🧠 Quiz Champion · 🔥 Consistent Learner.
               </p>
             )}
@@ -226,7 +226,7 @@ const Dashboard = () => {
         <Card>
           <CardContent className="space-y-3">
             <h3 className="text-lg font-semibold">Recommendations</h3>
-            <div className="space-y-2 text-sm text-white/60">
+            <div className="space-y-2 text-sm text-secondary">
               {(adaptive?.recommendations || [
                 "Keep practicing slow bowing for clarity.",
                 "Use raga mode to stay within swara boundaries.",
@@ -235,15 +235,15 @@ const Dashboard = () => {
               ))}
             </div>
             <div className="flex items-center gap-3">
-              <div className="h-2 w-2 rounded-full bg-aurora-400" />
-              <span className="text-xs text-white/70">Adaptive coaching enabled</span>
+              <div className="h-2 w-2 rounded-full bg-accent" />
+              <span className="text-xs text-secondary">Adaptive coaching enabled</span>
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="space-y-4">
             <h3 className="text-lg font-semibold">Practice Log</h3>
-            <div className="space-y-3 text-sm text-white/70">
+            <div className="space-y-3 text-sm text-secondary">
               {sessions.length === 0 ? (
                 <p>No sessions recorded yet.</p>
               ) : (
@@ -254,17 +254,17 @@ const Dashboard = () => {
                   .map((session) => (
                     <div
                       key={session.session_id}
-                      className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
+                      className="flex items-center justify-between rounded-2xl border border-subtle bg-card px-4 py-3"
                     >
                       <div>
                         <p className="font-semibold">{session.lesson}</p>
-                        <p className="text-xs text-white/50">
+                        <p className="text-xs text-muted">
                           {new Date(session.start_time).toLocaleString()}
                         </p>
                       </div>
                       <div className="text-right">
                         <p>{session.accuracy}%</p>
-                        <p className="text-xs text-white/50">
+                        <p className="text-xs text-muted">
                           {session.duration_seconds ?? 0}s
                         </p>
                       </div>

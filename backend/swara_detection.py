@@ -78,8 +78,8 @@ def detect_sa(
     sr,
     fmin=80.0,
     fmax=1000.0,
-    min_stability=0.6,
-    rms_threshold=0.005,
+    min_stability=0.4,
+    rms_threshold=0.001,
     target_peak=0.5,
 ):
     """Detect the tonic (Sa) from a sustained-note recording.
@@ -92,7 +92,7 @@ def detect_sa(
       - total_frames: total frames in the analysis
       - fallback: True if no usable pitch was found and we returned the default
 
-    The RMS threshold is intentionally low (0.005) because laptop mics
+    The RMS threshold is intentionally low (0.001) because laptop mics
     typically deliver 0.001-0.05 RMS even with a violin close to the mic.
     We also apply automatic gain so a quiet signal can still drive YIN.
     """
@@ -149,7 +149,7 @@ def detect_sa(
     total_frames = int(len(pitch))
     valid_frames = int(len(cleaned))
 
-    if valid_frames < 4:
+    if valid_frames < 2:
         return {
             "sa_freq": SA_FREQ,
             "stability": 0.0,

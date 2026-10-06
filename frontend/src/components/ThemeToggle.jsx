@@ -21,7 +21,7 @@ const ThemeToggle = () => {
   return (
     <button
       onClick={() => setDark((prev) => !prev)}
-      className="rounded-full p-2 text-white/50 hover:bg-white/5 hover:text-white transition-colors"
+      className="rounded-full p-2 text-muted hover:bg-hover hover:text-primary transition-colors"
       title={dark ? "Switch to Light Mode" : "Switch to Dark Mode"}
     >
       {dark ? (

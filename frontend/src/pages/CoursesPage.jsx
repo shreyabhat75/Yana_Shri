@@ -50,11 +50,11 @@ const CoursesPage = () => {
     >
       <section className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-white/60">📚 Course</p>
+          <p className="text-secondary">📚 Course</p>
           <h2 className="font-display text-3xl font-semibold">
             {data?.course_name || "Loading course..."}
           </h2>
-          <p className="max-w-2xl text-sm text-white/60">
+          <p className="max-w-2xl text-sm text-secondary">
             {data?.description ||
               "Each chapter unlocks the next. Watch the video, pass the quiz, complete the practice."}
           </p>
@@ -62,18 +62,18 @@ const CoursesPage = () => {
         {progress && (
           <div className="flex flex-col gap-2">
             <div className="flex items-baseline gap-2">
-              <span className="text-sm text-white/60">Course completion</span>
-              <span className="text-2xl font-semibold text-aurora-400">
+              <span className="text-sm text-secondary">Course completion</span>
+              <span className="text-2xl font-semibold text-accent">
                 {progress.completion_percent}%
               </span>
             </div>
-            <div className="h-2 w-64 overflow-hidden rounded-full bg-white/10">
+            <div className="h-2 w-64 overflow-hidden rounded-full bg-hover">
               <div
                 className="h-full bg-gradient-to-r from-aurora-400 to-ember-500"
                 style={{ width: `${progress.completion_percent}%` }}
               />
             </div>
-            <p className="text-xs text-white/50">
+            <p className="text-xs text-muted">
               {progress.completed_chapters} of {progress.total_chapters} chapters
             </p>
           </div>
@@ -82,7 +82,7 @@ const CoursesPage = () => {
 
       {progress?.achievements?.length > 0 && (
         <section className="flex flex-wrap gap-2">
-          <p className="text-sm text-white/60">Badges:</p>
+          <p className="text-sm text-secondary">Badges:</p>
           {progress.achievements.map((badge) => (
             <Badge key={badge.id} variant="success">
               {badge.icon} {badge.label}
@@ -103,7 +103,7 @@ const CoursesPage = () => {
               <CardContent className="flex h-full flex-col gap-4">
                 <div className="flex items-start justify-between">
                   <div>
-                    <p className="text-xs uppercase tracking-wide text-white/40">
+                    <p className="text-xs uppercase tracking-wide text-muted">
                       Chapter {chapter.id}
                     </p>
                     <h3 className="font-display text-xl font-semibold">
@@ -112,8 +112,8 @@ const CoursesPage = () => {
                   </div>
                   {statusBadge(state)}
                 </div>
-                <p className="text-sm text-white/60">{chapter.summary}</p>
-                <div className="flex flex-wrap gap-2 text-xs text-white/50">
+                <p className="text-sm text-secondary">{chapter.summary}</p>
+                <div className="flex flex-wrap gap-2 text-xs text-muted">
                   <span>🎥 {chapter.video_duration_seconds || "--"}s</span>
                   <span>📝 {chapter.quiz_count} questions</span>
                   <span>🎻 {chapter.practice_swaras?.join(" ")}</span>
@@ -149,7 +149,7 @@ const CoursesPage = () => {
         })}
         {chapters.length === 0 && !loading && (
           <Card>
-            <CardContent className="space-y-2 text-center text-white/60">
+            <CardContent className="space-y-2 text-center text-secondary">
               <BookOpen className="mx-auto h-8 w-8" />
               <p>No chapters yet. Use the admin panel to add the first one.</p>
             </CardContent>

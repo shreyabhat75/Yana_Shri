@@ -1,4 +1,12 @@
 import axios from "axios";
+import {
+  getGuestUsername,
+  readCoursesCache,
+  writeCoursesCache,
+  patchCachedChapter,
+  cachedCoursesResponse,
+  cachedProgressResponse,
+} from "./progressCache";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:5000";
 
@@ -17,10 +25,16 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-export const uploadPractice = async (file) => {
+export const uploadPractice = async (file, options = {}) => {
   console.log("POST /upload", file?.name);
   const formData = new FormData();
   formData.append("file", file);
+  if (options.raga) {
+    formData.append("raga", options.raga);
+  }
+  if (options.sa) {
+    formData.append("sa", String(options.sa));
+  }
   const response = await api.post("/upload", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   });
@@ -79,7 +93,9 @@ export const getLatestCalibration = async () => {
 const withUser = (payload = {}) => {
   try {
     const userRaw = localStorage.getItem("yana_user") || localStorage.getItem("user");
-    if (!userRaw) return payload;
+    if (!userRaw) {
+      return { ...payload, username: getGuestUsername() };
+    }
     try {
       const user = JSON.parse(userRaw);
       if (user?.username) {
@@ -93,12 +109,27 @@ const withUser = (payload = {}) => {
   } catch (err) {
     // ignore parse error
   }
-  return payload;
+  return { ...payload, username: getGuestUsername() };
 };
 
 export const getCourses = async () => {
-  const response = await api.get("/courses", { params: withUser({}) });
-  return response.data;
+  try {
+    const response = await api.get("/courses", { params: withUser({}) });
+    const data = response.data;
+    if (data?.progress) {
+      writeCoursesCache(data);
+      return data;
+    }
+    const cached = readCoursesCache();
+    if (cached?.progress && data) {
+      return { ...data, progress: cached.progress };
+    }
+    return data;
+  } catch (err) {
+    const fallback = cachedCoursesResponse();
+    if (fallback) return fallback;
+    throw err;
+  }
 };
 
 export const getCourse = async (chapterId) => {
@@ -112,6 +143,7 @@ export const completeVideo = async (chapterId) => {
     withUser({ chapter_id: chapterId }),
     { headers: { "Content-Type": "application/json" } }
   );
+  patchCachedChapter(chapterId, response.data?.state);
   return response.data;
 };
 
@@ -121,6 +153,7 @@ export const submitQuiz = async (chapterId, answers) => {
     withUser({ chapter_id: chapterId, answers }),
     { headers: { "Content-Type": "application/json" } }
   );
+  patchCachedChapter(chapterId, response.data?.state);
   return response.data;
 };
 
@@ -130,12 +163,19 @@ export const completePractice = async (chapterId, accuracy) => {
     withUser({ chapter_id: chapterId, accuracy }),
     { headers: { "Content-Type": "application/json" } }
   );
+  patchCachedChapter(chapterId, response.data?.state);
   return response.data;
 };
 
 export const getProgress = async () => {
-  const response = await api.get("/progress", { params: withUser({}) });
-  return response.data;
+  try {
+    const response = await api.get("/progress", { params: withUser({}) });
+    return response.data;
+  } catch (err) {
+    const fallback = cachedProgressResponse();
+    if (fallback) return fallback;
+    throw err;
+  }
 };
 
 export const getAchievements = async () => {
@@ -172,6 +212,20 @@ export const adminDeleteChapter = async (chapterId) => {
 
 export const adminListCourses = async () => {
   const response = await api.get("/admin/courses");
+  return response.data;
+};
+
+export const adminZipList = async () => {
+  const response = await api.get("/admin/courses/zip-list");
+  return response.data;
+};
+
+export const adminSetZipVideo = async (chapterId, entry) => {
+  const response = await api.post(
+    "/admin/courses/set-zip-video",
+    { chapter_id: chapterId, entry },
+    { headers: { "Content-Type": "application/json" } }
+  );
   return response.data;
 };
 
@@ -262,6 +316,10 @@ export const rebuildChatIndex = async () => {
   return response.data;
 };
 
+export const getReferenceToneUrl = (swara, sa = 220) => {
+  return `${API_BASE}/reference-tone?swara=${encodeURIComponent(swara)}&sa=${sa}`;
+};
+
 export const checkHealth = async () => {
   console.log("GET /health");
   const response = await api.get("/health");
@@ -295,6 +353,16 @@ export const fetchRagas = async () => {
 
 export const ragaPractice = async (payload) => {
   const response = await api.post("/raga-practice", payload, {
+    headers: { "Content-Type": "application/json" },
+  });
+  return response.data;
+};
+
+export const ragaPracticeStep = async (sessionId, payload = {}) => {
+  const response = await api.post("/raga-practice", {
+    ...payload,
+    session_id: sessionId,
+  }, {
     headers: { "Content-Type": "application/json" },
   });
   return response.data;

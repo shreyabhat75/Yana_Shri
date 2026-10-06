@@ -9,6 +9,8 @@ import {
   adminListCourses,
   adminUpsertChapter,
   adminUploadVideo,
+  adminZipList,
+  adminSetZipVideo,
 } from "../services/api";
 import { useToast } from "../components/ToastProvider.jsx";
 
@@ -26,11 +28,14 @@ const AdminCoursesPage = () => {
   const { notify } = useToast();
   const [course, setCourse] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [zipVideos, setZipVideos] = useState([]);
+  const [zipLoading, setZipLoading] = useState(false);
   const [draftChapter, setDraftChapter] = useState({
     id: "",
     title: "",
     summary: "",
     video: "",
+    video_zip_entry: "",
     video_duration_seconds: 240,
     quiz: [blankQuestion("mcq")],
     practice: { swaras: ["Sa", "Ri", "Ga", "Ma", "Pa"], target_accuracy: 70 },
@@ -46,6 +51,29 @@ const AdminCoursesPage = () => {
       notify("Backend offline");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadZipVideos = async () => {
+    setZipLoading(true);
+    try {
+      const data = await adminZipList();
+      setZipVideos(data.videos || []);
+      notify(`Found ${data.count} videos in Course.zip`);
+    } catch (err) {
+      notify("Failed to load zip videos");
+    } finally {
+      setZipLoading(false);
+    }
+  };
+
+  const handleSetZipVideo = async (chapterId, entry) => {
+    try {
+      const result = await adminSetZipVideo(chapterId, entry);
+      notify(entry ? "Zip video linked" : "Zip video removed");
+      await refresh();
+    } catch (err) {
+      notify("Failed to set zip video");
     }
   };
 
@@ -144,9 +172,9 @@ const AdminCoursesPage = () => {
     >
       <section className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-white/60">Admin · Course Management</p>
+          <p className="text-secondary">Admin · Course Management</p>
           <h2 className="font-display text-3xl font-semibold">Edit course content</h2>
-          <p className="text-sm text-white/60">
+          <p className="text-sm text-secondary">
             Upload videos, write quiz questions, and define practice swaras.
           </p>
         </div>
@@ -162,13 +190,13 @@ const AdminCoursesPage = () => {
             {(course?.chapters || []).map((chapter) => (
               <div
                 key={chapter.id}
-                className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
+                className="flex items-center justify-between rounded-2xl border border-subtle bg-card px-4 py-3"
               >
                 <div>
                   <p className="font-semibold">
                     Chapter {chapter.id}: {chapter.title}
                   </p>
-                  <p className="text-xs text-white/50">
+                  <p className="text-xs text-muted">
                     {(chapter.quiz || []).length} questions · video: {chapter.video || "(none)"}
                   </p>
                 </div>
@@ -206,7 +234,7 @@ const AdminCoursesPage = () => {
               </div>
             ))}
             {(!course?.chapters || course.chapters.length === 0) && (
-              <p className="text-sm text-white/60">No chapters yet.</p>
+              <p className="text-sm text-secondary">No chapters yet.</p>
             )}
           </div>
         </CardContent>
@@ -217,62 +245,98 @@ const AdminCoursesPage = () => {
           <h3 className="text-lg font-semibold">Add / update chapter</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1 text-sm">
-              <span className="text-white/60">Chapter ID</span>
+              <span className="text-secondary">Chapter ID</span>
               <input
                 type="number"
                 value={draftChapter.id}
                 onChange={(e) => updateDraft({ id: e.target.value })}
-                className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2"
+                className="w-full rounded-lg border border-subtle bg-card px-3 py-2"
               />
             </label>
             <label className="space-y-1 text-sm">
-              <span className="text-white/60">Title</span>
+              <span className="text-secondary">Title</span>
               <input
                 type="text"
                 value={draftChapter.title}
                 onChange={(e) => updateDraft({ title: e.target.value })}
-                className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2"
+                className="w-full rounded-lg border border-subtle bg-card px-3 py-2"
               />
             </label>
             <label className="space-y-1 text-sm sm:col-span-2">
-              <span className="text-white/60">Summary</span>
+              <span className="text-secondary">Summary</span>
               <textarea
                 value={draftChapter.summary}
                 onChange={(e) => updateDraft({ summary: e.target.value })}
                 rows={2}
-                className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2"
+                className="w-full rounded-lg border border-subtle bg-card px-3 py-2"
               />
             </label>
             <label className="space-y-1 text-sm">
-              <span className="text-white/60">Video filename</span>
+              <span className="text-secondary">Video filename</span>
               <input
                 type="text"
                 value={draftChapter.video}
                 onChange={(e) => updateDraft({ video: e.target.value })}
-                className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2"
+                className="w-full rounded-lg border border-subtle bg-card px-3 py-2"
               />
             </label>
             <label className="space-y-1 text-sm">
-              <span className="text-white/60">Video duration (s)</span>
+              <span className="text-secondary">Video duration (s)</span>
               <input
                 type="number"
                 value={draftChapter.video_duration_seconds}
                 onChange={(e) =>
                   updateDraft({ video_duration_seconds: parseInt(e.target.value, 10) || 0 })
                 }
-                className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2"
+                className="w-full rounded-lg border border-subtle bg-card px-3 py-2"
               />
             </label>
             <div className="space-y-1 text-sm sm:col-span-2">
-              <span className="text-white/60">Upload video</span>
+              <span className="text-secondary">Upload video</span>
               <input
                 type="file"
                 accept="video/mp4,video/quicktime,video/webm"
                 onChange={handleUploadVideo}
                 className="block w-full text-sm"
               />
-              {uploadStatus && <p className="text-xs text-white/50">{uploadStatus}</p>}
+              {uploadStatus && <p className="text-xs text-muted">{uploadStatus}</p>}
             </div>
+
+            {zipVideos.length > 0 && (
+              <div className="space-y-1 text-sm sm:col-span-2">
+                <span className="text-secondary">Or pick from Course.zip ({zipVideos.length} videos)</span>
+                <select
+                  value={draftChapter.video_zip_entry || ""}
+                  onChange={(e) => {
+                    updateDraft({ video_zip_entry: e.target.value });
+                    handleSetZipVideo(parseInt(draftChapter.id, 10), e.target.value || null);
+                  }}
+                  className="w-full rounded-lg border border-subtle bg-card px-3 py-2 text-sm"
+                >
+                  <option value="">-- Select zip entry --</option>
+                  {zipVideos.map((v) => (
+                    <option key={v.entry} value={v.entry}>
+                      {v.entry} ({v.size_mb} MB)
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-muted">Selecting a zip entry auto-links it to this chapter.</p>
+              </div>
+            )}
+
+            {zipVideos.length === 0 && (
+              <div className="space-y-1 text-sm sm:col-span-2">
+                <span className="text-secondary">Load Course.zip entries</span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={loadZipVideos}
+                  disabled={zipLoading}
+                >
+                  {zipLoading ? "Loading..." : "Load from Course.zip"}
+                </Button>
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -285,7 +349,7 @@ const AdminCoursesPage = () => {
             {(draftChapter.quiz || []).map((q, index) => (
               <div
                 key={`${q.id}-${index}`}
-                className="space-y-2 rounded-2xl border border-white/10 bg-white/5 p-4"
+                className="space-y-2 rounded-2xl border border-subtle bg-card p-4"
               >
                 <div className="flex items-center justify-between">
                   <select
@@ -294,7 +358,7 @@ const AdminCoursesPage = () => {
                       const next = e.target.value;
                       updateQuestion(index, blankQuestion(next));
                     }}
-                    className="rounded-lg border border-white/10 bg-night-900 px-2 py-1 text-sm"
+                    className="rounded-lg border border-subtle bg-card px-2 py-1 text-sm"
                   >
                     <option value="mcq">Multiple Choice</option>
                     <option value="truefalse">True / False</option>
@@ -310,7 +374,7 @@ const AdminCoursesPage = () => {
                   placeholder="Question text"
                   value={q.question}
                   onChange={(e) => updateQuestion(index, { question: e.target.value })}
-                  className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+                  className="w-full rounded-lg border border-subtle bg-card px-3 py-2 text-sm"
                 />
                 {(q.type === "mcq" || q.type === "raga") && (
                   <div className="space-y-2">
@@ -324,7 +388,7 @@ const AdminCoursesPage = () => {
                             options[optIndex] = e.target.value;
                             updateQuestion(index, { options });
                           }}
-                          className="flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-1 text-sm"
+                          className="flex-1 rounded-lg border border-subtle bg-card px-3 py-1 text-sm"
                         />
                       </div>
                     ))}
@@ -333,7 +397,7 @@ const AdminCoursesPage = () => {
                       placeholder="Correct answer (must match one of the options)"
                       value={q.answer || ""}
                       onChange={(e) => updateQuestion(index, { answer: e.target.value })}
-                      className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-1 text-sm"
+                      className="w-full rounded-lg border border-subtle bg-card px-3 py-1 text-sm"
                     />
                   </div>
                 )}
@@ -341,7 +405,7 @@ const AdminCoursesPage = () => {
                   <select
                     value={String(q.answer)}
                     onChange={(e) => updateQuestion(index, { answer: e.target.value === "true" })}
-                    className="rounded-lg border border-white/10 bg-night-900 px-2 py-1 text-sm"
+                    className="rounded-lg border border-subtle bg-card px-2 py-1 text-sm"
                   >
                     <option value="true">True</option>
                     <option value="false">False</option>
@@ -359,7 +423,7 @@ const AdminCoursesPage = () => {
                             pairs[pairIndex] = [e.target.value, v];
                             updateQuestion(index, { pairs });
                           }}
-                          className="w-20 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-sm"
+                          className="w-20 rounded-lg border border-subtle bg-card px-2 py-1 text-sm"
                         />
                         <input
                           type="text"
@@ -369,7 +433,7 @@ const AdminCoursesPage = () => {
                             pairs[pairIndex] = [k, e.target.value];
                             updateQuestion(index, { pairs });
                           }}
-                          className="flex-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-sm"
+                          className="flex-1 rounded-lg border border-subtle bg-card px-2 py-1 text-sm"
                         />
                       </div>
                     ))}
@@ -393,9 +457,9 @@ const AdminCoursesPage = () => {
                     .filter(Boolean),
                 })
               }
-              className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-subtle bg-card px-3 py-2 text-sm"
             />
-            <label className="flex items-center gap-2 text-sm text-white/70">
+            <label className="flex items-center gap-2 text-sm text-secondary">
               Target accuracy %
               <input
                 type="number"
@@ -403,7 +467,7 @@ const AdminCoursesPage = () => {
                 onChange={(e) =>
                   updatePractice({ target_accuracy: parseInt(e.target.value, 10) || 70 })
                 }
-                className="w-20 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-sm"
+                className="w-20 rounded-lg border border-subtle bg-card px-2 py-1 text-sm"
               />
             </label>
           </div>

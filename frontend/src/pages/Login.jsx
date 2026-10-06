@@ -75,12 +75,12 @@ const Login = () => {
       <Card className="w-full max-w-md">
         <CardContent className="space-y-5">
           <div>
-            <h2 className="font-display text-3xl font-semibold">
+            <h2 className="font-display text-3xl font-semibold text-primary">
               <span className="bg-gradient-to-r from-aurora-400 to-ember-500 bg-clip-text text-transparent">
                 Yana Shri
               </span>
             </h2>
-            <p className="text-sm text-white/60">
+            <p className="text-sm text-secondary">
               Your Carnatic Violin Companion
             </p>
           </div>
@@ -90,21 +90,21 @@ const Login = () => {
               value={name}
               onChange={(event) => setName(event.target.value)}
               placeholder="Full Name"
-              className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white"
+              className="w-full rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary placeholder:text-muted"
             />
           )}
           <input
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="Email or Username"
-            className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white"
+            className="w-full rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary placeholder:text-muted"
           />
           <input
             type="password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             placeholder="Password"
-            className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white"
+            className="w-full rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary placeholder:text-muted"
           />
           <div className="flex gap-3">
             <Button onClick={handleEmailAuth} disabled={loading} className="flex-1">
@@ -124,10 +124,10 @@ const Login = () => {
             <>
               <div className="relative">
                 <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-white/10" />
+                  <div className="w-full border-t border-subtle" />
                 </div>
                 <div className="relative flex justify-center text-xs">
-                  <span className="bg-[#0f0f1a] px-2 text-white/40">
+                  <span className="bg-card px-2 text-muted">
                     Or continue with
                   </span>
                 </div>
@@ -137,7 +137,7 @@ const Login = () => {
                   <GoogleLogin
                     onSuccess={handleGoogleSuccess}
                     onError={handleGoogleError}
-                    theme="filled_black"
+                    theme="outline"
                     size="large"
                     shape="pill"
                     text="signin_with"

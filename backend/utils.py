@@ -25,9 +25,31 @@ SWARA_RATIOS = {
     "Pa": 1.5,
     "Dha": 1.667,
     "Ni": 1.875,
+    "Sa'": 2.0,
 }
 
 SWARA_ORDER = list(SWARA_RATIOS.keys())
+
+# The 12 swarasthanams (distinct semitone positions) with JI ratios.
+# Variant labels follow the standard Carnatic numbering: Ri1/Ri2, Ga2/Ga3,
+# Ma1/Ma2, Dha1/Dha2, Ni2/Ni3 (Sa and Pa are fixed). Used for raga-specific
+# reference tones and pitch evaluation; bare SWARA_RATIOS above is used for
+# generic detection (nearest-family classification).
+SWARA_VARIANT_RATIOS = {
+    "Sa": 1.0,
+    "Ri1": 16 / 15,    # 111.7c  Shuddha Rishabham
+    "Ri2": 9 / 8,      # 203.9c  Chatusruti Rishabham (= Ga1 pitch)
+    "Ga2": 6 / 5,      # 315.6c  Sadharana Gandharam (= Ri3 pitch)
+    "Ga3": 5 / 4,      # 386.3c  Antara Gandharam
+    "Ma1": 4 / 3,      # 498.0c  Shuddha Madhyamam
+    "Ma2": 45 / 32,    # 590.2c  Prati Madhyamam
+    "Pa": 3 / 2,       # 702.0c  Panchamam
+    "Dha1": 8 / 5,     # 813.7c  Shuddha Dhaivatam
+    "Dha2": 5 / 3,     # 884.4c  Chatusruti Dhaivatam (= Ni1 pitch)
+    "Ni2": 9 / 5,      # 1017.6c Kaishiki Nishadham (= Dha3 pitch)
+    "Ni3": 15 / 8,     # 1088.3c Kakali Nishadham
+    "Sa'": 2.0,
+}
 
 ET_RATIOS = {
     "Sa": 1.0,
@@ -37,13 +59,15 @@ ET_RATIOS = {
     "Pa": 2 ** (7 / 12),
     "Dha": 2 ** (9 / 12),
     "Ni": 2 ** (11 / 12),
+    "Sa'": 2.0,
 }
 
 USE_EQUAL_TEMPERAMENT = os.getenv("YANA_USE_ET", "false").lower() in ("true", "1", "yes")
 
 LESSONS = {
-    "lesson1": ["Sa", "Ri", "Ga", "Ma", "Pa"],
-    "lesson2": ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni"],
+    "lesson1": ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni", "Sa'"],
+    "lesson2": ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni", "Sa'"],
+    "lesson3": ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni"],
 }
 
 

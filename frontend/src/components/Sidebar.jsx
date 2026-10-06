@@ -1,5 +1,6 @@
 import { NavLink } from "react-router-dom";
-import { LayoutDashboard, Radar, Music4, MessageCircle, UploadCloud, Sparkles, BookOpen, ShieldCheck } from "lucide-react";
+import { useAuth } from "../contexts/AuthContext";
+import { LayoutDashboard, Radar, Music4, MessageCircle, UploadCloud, Sparkles, BookOpen, ShieldCheck, LogOut } from "lucide-react";
 import { cn } from "../lib/utils";
 
 const links = [
@@ -14,11 +15,13 @@ const links = [
 ];
 
 const Sidebar = () => {
+  const { user, logout } = useAuth();
+
   return (
-    <aside className="hidden lg:flex w-72 flex-col gap-6 border-r border-white/10 bg-night-900/60 p-6">
-      <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
-        <p className="text-sm text-white/60">Your Carnatic Violin Companion 🎻</p>
-        <h1 className="font-display text-2xl font-semibold">
+    <aside className="hidden lg:flex w-72 flex-col gap-6 border-r border-subtle bg-sidebar p-6">
+      <div className="rounded-3xl border border-subtle bg-card p-5">
+        <p className="text-sm text-secondary">Your Carnatic Violin Companion</p>
+        <h1 className="font-display text-2xl font-semibold text-primary">
           <span className="bg-gradient-to-r from-aurora-400 to-ember-500 bg-clip-text text-transparent">
             Yana Shri
           </span>
@@ -36,8 +39,8 @@ const Sidebar = () => {
                 cn(
                   "flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold transition",
                   isActive
-                    ? "bg-aurora-500/15 text-aurora-400"
-                    : "text-white/70 hover:bg-white/5"
+                    ? "bg-accent-light text-accent"
+                    : "text-secondary hover:bg-hover"
                 )
               }
             >
@@ -47,12 +50,17 @@ const Sidebar = () => {
           );
         })}
       </nav>
-      <div className="rounded-3xl bg-gradient-to-br from-aurora-500/30 to-transparent p-5 text-sm">
-        <p className="font-semibold">Tip of the day</p>
-        <p className="text-white/70">
-          Focus on clean bow changes to stabilize pitch.
-        </p>
-      </div>
+      {user && (
+        <div className="rounded-3xl bg-accent-light p-4 text-sm">
+          <p className="font-semibold text-accent">{user.name || user.username}</p>
+          <button
+            onClick={logout}
+            className="mt-2 flex items-center gap-2 text-secondary hover:text-primary transition"
+          >
+            <LogOut size={14} /> Sign Out
+          </button>
+        </div>
+      )}
     </aside>
   );
 };

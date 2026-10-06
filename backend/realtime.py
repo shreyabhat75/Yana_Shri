@@ -1,9 +1,12 @@
 import time
+import io
+import wave
+import struct
 import sounddevice as sd
 import numpy as np
 import librosa
 
-from utils import SA_FREQ, SWARA_RATIOS, LESSONS
+from utils import SA_FREQ, SWARA_RATIOS, SWARA_VARIANT_RATIOS, LESSONS
 from swara_detection import freq_to_swara
 
 
@@ -12,6 +15,33 @@ DURATION = 2.0
 LONG_DURATION = 3.0
 MIN_DURATION = 1.0
 MAX_DURATION = 6.0
+
+
+def generate_reference_tone(swara, sa_freq=SA_FREQ, duration=2.0, samplerate=SAMPLERATE):
+    ratio = SWARA_RATIOS.get(swara)
+    if ratio is None:
+        ratio = SWARA_VARIANT_RATIOS.get(swara)
+    if ratio is None:
+        return None
+    freq = sa_freq * ratio
+
+    t = np.linspace(0, duration, int(samplerate * duration), endpoint=False)
+    fade_len = int(samplerate * 0.1)
+    envelope = np.ones_like(t)
+    envelope[:fade_len] = np.linspace(0, 1, fade_len)
+    envelope[-fade_len:] = np.linspace(1, 0, fade_len)
+
+    audio = np.sin(2 * np.pi * freq * t) * envelope * 0.5
+    audio_16bit = (audio * 32767).astype(np.int16)
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(samplerate)
+        wf.writeframes(audio_16bit.tobytes())
+
+    return buf.getvalue()
 
 
 def record_audio(duration=DURATION, samplerate=SAMPLERATE):
@@ -36,15 +66,17 @@ def detect_pitch(audio, fmin="C2", fmax="C7"):
     return median_pitch, stability_score
 
 
-def feedback_for_pitch(pitch, expected_swara, sa_freq=SA_FREQ):
+def feedback_for_pitch(pitch, expected_swara, sa_freq=SA_FREQ, expected_ratio=None):
     if pitch is None:
         return "No sound detected", 0.0
 
     detected = freq_to_swara(pitch, sa_freq=sa_freq)
-    expected_freq = sa_freq * SWARA_RATIOS[expected_swara]
+    ratio = expected_ratio if expected_ratio else SWARA_RATIOS[expected_swara]
+    expected_freq = sa_freq * ratio
     deviation = pitch - expected_freq
     deviation_ratio = abs(deviation) / expected_freq
-    confidence = max(0.0, 1.0 - deviation_ratio * 6.0)
+    # More forgiving: use 4.0 instead of 6.0 so confidence drops slower
+    confidence = max(0.0, 1.0 - deviation_ratio * 4.0)
 
     if detected == expected_swara:
         return "Correct", confidence
@@ -52,6 +84,63 @@ def feedback_for_pitch(pitch, expected_swara, sa_freq=SA_FREQ):
     if deviation > 0:
         return "Too Sharp", confidence
     return "Too Flat", confidence
+
+
+def guidance_for_feedback(feedback, pitch, expected_swara, sa_freq, stability_score, confidence, expected_ratio=None):
+    if feedback == "No sound detected":
+        return (
+            "We couldn't hear any sound. Make sure you are close to the microphone "
+            "and playing clearly. If using an external mic, check the connection."
+        )
+    if feedback == "Correct":
+        if stability_score is not None and stability_score < 0.7:
+            return (
+                f"Your pitch is right for {expected_swara}, but the note wavers. "
+                "Try sustaining with even bow pressure and a steady finger placement."
+            )
+        return (
+            f"Excellent! Your {expected_swara} is accurate and stable. "
+            "Keep this consistency as you move to the next swara."
+        )
+
+    expected_freq = sa_freq * (expected_ratio if expected_ratio else SWARA_RATIOS.get(expected_swara, 1.0))
+    cents = 0
+    if pitch and expected_freq:
+        cents = 1200 * np.log2(pitch / expected_freq)
+
+    if feedback == "Too Sharp":
+        advice = (
+            f"Your pitch ({pitch:.1f} Hz) is {cents:+.0f} cents sharper than {expected_swara}. "
+        )
+        if cents > 50:
+            advice += (
+                "Your finger may be too far up the string. Slide it slightly toward the "
+                "scroll (lower pitch). Also try reducing bow pressure slightly."
+            )
+        else:
+            advice += (
+                "Ease up on bow pressure or check that your finger isn't pressing too hard "
+                "on the string."
+            )
+        return advice
+
+    if feedback == "Too Flat":
+        advice = (
+            f"Your pitch ({pitch:.1f} Hz) is {cents:+.0f} cents flatter than {expected_swara}. "
+        )
+        if cents < -50:
+            advice += (
+                "Your finger may need to move up the string toward the bridge. "
+                "Apply slightly more bow weight and check your finger placement."
+            )
+        else:
+            advice += (
+                "Apply a little more bow pressure and ensure your finger is firmly "
+                "pressing the string down."
+            )
+        return advice
+
+    return "Keep practicing. Focus on matching the reference tone closely."
 
 
 def run_lesson(lesson_name="lesson1"):

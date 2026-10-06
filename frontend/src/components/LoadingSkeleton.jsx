@@ -1,9 +1,9 @@
 const Skeleton = ({ className = "" }) => (
-  <div className={`animate-pulse rounded-2xl bg-white/5 ${className}`} />
+  <div className={`animate-pulse rounded-2xl bg-card ${className}`} />
 );
 
 export const CardSkeleton = () => (
-  <div className="space-y-3 rounded-3xl border border-white/10 bg-white/5 p-6">
+  <div className="space-y-3 rounded-3xl border border-subtle bg-card p-6">
     <Skeleton className="h-5 w-2/3" />
     <Skeleton className="h-3 w-full" />
     <Skeleton className="h-3 w-4/5" />

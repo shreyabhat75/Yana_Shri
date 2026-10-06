@@ -3,7 +3,7 @@ import { cn } from "../../lib/utils";
 const Card = ({ className, ...props }) => (
   <div
     className={cn(
-      "rounded-3xl border border-white/10 bg-white/5 backdrop-blur-xl shadow-glass",
+      "rounded-3xl border border-subtle bg-card shadow-card",
       className
     )}
     {...props}
@@ -15,11 +15,11 @@ const CardHeader = ({ className, ...props }) => (
 );
 
 const CardTitle = ({ className, ...props }) => (
-  <h3 className={cn("text-lg font-semibold", className)} {...props} />
+  <h3 className={cn("text-lg font-semibold text-primary", className)} {...props} />
 );
 
 const CardDescription = ({ className, ...props }) => (
-  <p className={cn("text-sm text-white/60", className)} {...props} />
+  <p className={cn("text-sm text-secondary", className)} {...props} />
 );
 
 const CardContent = ({ className, ...props }) => (

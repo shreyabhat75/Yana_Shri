@@ -115,12 +115,12 @@ def build_index(chunks, model):
     return index
 
 
-def retrieve(question, model, index, chunks, k=6, diversity_lambda=0.3):
+def retrieve(question, model, index, chunks, k=4, diversity_lambda=0.2):
     if not chunks or index is None:
         return []
     query_embedding = model.encode([question], normalize_embeddings=True)
     query_embedding = np.array(query_embedding, dtype=np.float32)
-    initial_k = min(k * 3, len(chunks))
+    initial_k = min(k * 2, len(chunks))
     scores, indices = index.search(query_embedding, initial_k)
     idx_list = indices[0].tolist()
     score_list = scores[0].tolist()
@@ -134,7 +134,6 @@ def retrieve(question, model, index, chunks, k=6, diversity_lambda=0.3):
     candidate_idxs = [i for i, _ in valid[1:]]
     candidate_embs = model.encode(candidate_texts, normalize_embeddings=True)
     candidate_embs = np.array(candidate_embs, dtype=np.float32)
-    query_vec = query_embedding[0]
     for _ in range(1, min(k, len(valid))):
         if len(candidate_idxs) == 0:
             break
@@ -177,15 +176,22 @@ def build_prompt(question, context):
     return (
         "You are an expert Carnatic (South Indian classical) music and violin tutor. "
         "Answer the QUESTION using ONLY the CONTEXT provided below.\n\n"
+        "FORMATTING RULES - FOLLOW EXACTLY:\n"
+        "1. Use MARKDOWN formatting for readability\n"
+        "2. Use **bold** for key terms, swaras, and important concepts\n"
+        "3. Use bullet points (•) for lists and key points\n"
+        "4. Use numbered lists (1., 2., 3.) for step-by-step instructions\n"
+        "5. Use `code` for swara names (Sa, Ri, Ga, Ma, Pa, Dha, Ni) and technical terms\n"
+        "6. Start with a clear **Direct Answer** summary\n"
+        "7. Then provide **Detailed Explanation** with bullet points\n"
+        "8. End with **Sources** section citing [Book Name, p. X]\n"
+        "9. If context doesn't fully answer, say: \"Based on general knowledge: ...\"\n"
+        "10. If context is unrelated, say: \"I could not find this topic in the provided materials.\"\n\n"
         "RULES:\n"
-        "- Give detailed, well-structured answers. Use bullet points or numbered steps where helpful.\n"
-        "- If the context fully answers the question, provide a thorough explanation.\n"
-        "- Always cite the source at the end using the format: [Source: Book Name, p. X]\n"
-        "- If NO source is cited for a claim, prefix with \"Based on general knowledge: \"\n"
-        "- If the context is completely unrelated, say \"I could not find this topic in the provided materials.\"\n"
-        "- Do NOT make up information that is not in the context.\n"
-        "- Use musical terminology correctly (swara, raga, tala, shruti, etc.).\n\n"
-        f"CONTEXT:\n{context}\n\nQUESTION: {question}\nANSWER:"
+        "- Do NOT make up information not in the context\n"
+        "- Use musical terminology correctly (swara, raga, tala, shruti, etc.)\n"
+        "- Keep paragraphs short (2-3 sentences max)\n\n"
+        f"CONTEXT:\n{context}\n\nQUESTION: {question}\n\nANSWER (in markdown):"
     )
 
 
@@ -209,9 +215,10 @@ def generate_gemini_answer(question, context, api_key, model_name="gemini-2.5-fl
                 }
             ],
             "generationConfig": {
-                "temperature": 0.15,
-                "maxOutputTokens": 8192,
-                "topP": 0.95,
+                "temperature": 0.1,
+                "maxOutputTokens": 4096,
+                "topP": 0.9,
+                "topK": 40,
             },
         }
 
@@ -220,7 +227,7 @@ def generate_gemini_answer(question, context, api_key, model_name="gemini-2.5-fl
             url, data=data, headers={"Content-Type": "application/json"}
         )
         try:
-            with urllib.request.urlopen(request, timeout=60) as response:
+            with urllib.request.urlopen(request, timeout=30) as response:
                 payload = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")

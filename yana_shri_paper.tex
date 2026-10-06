@@ -1,0 +1,1101 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{textcomp}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\hypersetup{
+  pdftitle={Yana Shri: Design and Implementation of an Intelligent Carnatic Violin Learning and Practice Companion},
+  pdfauthor={Megha Shri, Shreya Mohan Bhat, S A Nandhini, SS Navya, Prof. Abhay Kumar Inchal},
+}
+
+\newcommand{\swara}[1]{\mathrm{#1}}
+
+\title{Yana Shri: Design and Implementation of an
+Intelligent Carnatic Violin Learning and Practice Companion*\\
+{\footnotesize \textsuperscript{*}Note: Sub-titles are not captured in Xplore and
+should not be used}
+}
+
+\author{\IEEEauthorblockN{Megha Shri}
+\IEEEauthorblockA{\textit{Dept. of Information Science and Engineering} \\
+\textit{RV Institute of Technology and Management}\\
+Bengaluru, India \\
+meghashrii21@gmail.com}
+\and
+\IEEEauthorblockN{Shreya Mohan Bhat}
+\IEEEauthorblockA{\textit{Dept. of Information Science and Engineering} \\
+\textit{RV Institute of Technology and Management}\\
+Bengaluru, India \\
+shreyab232@gmail.com}
+\and
+\IEEEauthorblockN{S A Nandhini}
+\IEEEauthorblockA{\textit{Dept. of Information Science and Engineering} \\
+\textit{RV Institute of Technology and Management}\\
+Bengaluru, India \\
+sanandhini2020@gmail.com}
+\and
+\IEEEauthorblockN{SS Navya}
+\IEEEauthorblockA{\textit{Dept. of Information Science and Engineering} \\
+\textit{RV Institute of Technology and Management}\\
+Bengaluru, India \\
+navyashankargallu@gmail.com}
+\and
+\IEEEauthorblockN{Prof. Abhay Kumar Inchal}
+\IEEEauthorblockA{\textit{Assistant Professor} \\
+\textit{Dept. of Information Science and Engineering} \\
+\textit{RV Institute of Technology and Management}\\
+Bengaluru, India}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Yana Shri is an AI-assisted learning platform for the Carnatic (South
+Indian classical) violin that couples time-domain pitch analysis with
+retrieval-augmented natural-language guidance. The system calibrates the
+player's tonic (Sa) from a sustained recording, converts detected
+fundamental frequencies into tonic-relative swara labels using Just
+Intonation ratios, and provides immediate correct/too-sharp/too-flat
+feedback with confidence and stability scores. Recorded phrases are
+scored with Dynamic Time Warping (DTW), a gated course engine delivers
+video, quiz, and practice steps, and a retrieval-augmented generation
+(RAG) chatbot answers student questions from a 102-page textbook with
+page-level citations. The backend is a Flask REST API with 37 endpoints
+and JWT/Google OAuth security; the frontend is a React 18 single-page
+application. Because every downstream decision depends on pitch quality,
+we additionally report a controlled evaluation of the YIN estimator
+against a spectral (FFT peak) baseline over pure-tone and violin-like
+signals at signal-to-noise ratios from 0\,dB to clean, together with
+downstream swara-classification accuracy, tonic-miscalibration
+sensitivity, and vibrato tracking. On violin-like signals at
+$\ge 15$\,dB, YIN attains about one cent of frame-level error and
+100\% swara accuracy, whereas the FFT baseline saturates near 100 cents
+and 75--82\% swara accuracy because it confuses strong upper harmonics
+with the fundamental; on pure tones the ordering reverses below
+10\,dB. Error distributions are bimodal for FFT (near-perfect frames
+plus a persistent octave-error floor) and uniform for YIN. The
+implementation passes 20 automated tests.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Pitch detection, YIN, FFT, Carnatic music, swara detection, dynamic time
+warping, retrieval-augmented generation, music education technology.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:intro}
+
+Carnatic violin is played \emph{in parallel} with the voice or an
+accompanying instrument: the performer must reproduce a continuous,
+ornamented melodic line whose reference pitch (the tonic, or
+\emph{Sa}) is fixed per performance and is not standardised across
+concerts. A learner therefore faces two coupled problems:
+\emph{intonation} --- is each note at the correct tonic-relative pitch
+--- and \emph{repertoire knowledge} --- what does this raga permit, and
+how is this phrase articulated? Traditionally both are addressed by a
+guru in one-to-one tuition. Self-learners and remote students rarely
+have access to such feedback, which motivates software that can listen,
+judge, and explain.
+
+Yana Shri addresses this with three integrated subsystems:
+
+\begin{enumerate}
+  \item \textbf{A listening and evaluation pipeline.} A calibrated
+  tonic estimator, the YIN fundamental-frequency detector,
+  ratio-based swara classification, contour cleaning, DTW phrase
+  scoring, and real-time coaching text for sharp/flat deviations.
+  \item \textbf{A structured learning system.} A nine-chapter course
+  (video $\rightarrow$ quiz $\rightarrow$ practice) with step gating,
+  a 70\% quiz pass threshold, per-swara performance tracking,
+  achievements, raga-constrained practice, and an admin panel.
+  \item \textbf{A grounded question-answering chatbot.}
+  Paragraph-level chunking of the textbook, 384-dimensional sentence
+  embeddings, FAISS inner-product search with Maximum Marginal
+  Relevance (MMR) diversity, and answer generation by the Gemini
+  model with mandatory page-level citations, plus a lexical fallback
+  when no API key is configured.
+\end{enumerate}
+
+Because every downstream decision (swara labels, tonic estimation, raga
+filtering, DTW scoring) depends on the quality of the pitch estimate, we
+treat pitch detection as a first-class research question rather than an
+off-the-shelf component. We therefore conduct a controlled benchmark of
+the YIN estimator against a conventional spectral-peak FFT baseline
+under identical framing, search ranges, and ground truth, over both pure
+tones and instrument-like harmonic signals at graded noise levels, and
+we carry the comparison through to the \emph{application} level:
+swara-classification accuracy, sensitivity to tonic miscalibration, and
+tracking of vibrato (the seed of gamaka ornamentation).
+
+The contributions of this paper are:
+
+\begin{itemize}
+  \item An end-to-end architecture and implementation of a Carnatic
+  violin practice platform: 37 REST endpoints, JWT/OAuth security,
+  SQLite and JSON persistence, a React frontend, and zip-backed video
+  streaming with HTTP Range support.
+  \item A precise mathematical description of the listening pipeline:
+  YIN detection, tonic calibration, Just Intonation swara mapping,
+  contour cleaning, DTW evaluation, and confidence/stability scoring.
+  \item A RAG chatbot design with MMR-diverse retrieval and citation
+  grounding that degrades gracefully to extractive answers.
+  \item An empirical YIN-vs-FFT benchmark with frame-level RMSE,
+  raw-pitch accuracy, error distributions, octave-error rates,
+  runtime, paired significance tests, and register-wise analysis,
+  yielding practical design guidance for pitch-driven music tutors.
+  \item An application-level evaluation showing that YIN reaches
+  100\% swara accuracy at $\ge 15$\,dB while the FFT baseline is
+  capped near 75\% even in noise-free conditions, that swara labels
+  are invariant to tonic errors up to $\pm 50$\,cents, and that YIN
+  tracks 5.5\,Hz vibrato with $r = 0.98$.
+  \item An automated test suite (20 tests) covering swara mapping,
+  DTW evaluation, and chatbot chunking, all passing.
+\end{itemize}
+
+Section~\ref{sec:related} reviews related work.
+Section~\ref{sec:architecture} presents the system architecture.
+Section~\ref{sec:methods} details the core algorithms.
+Section~\ref{sec:experiments} reports the experimental evaluation.
+Section~\ref{sec:discussion} discusses implications,
+Section~\ref{sec:limits} covers limitations and future work, and
+Section~\ref{sec:conclusion} concludes.
+
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Fundamental-Frequency Estimation}
+Time-domain autocorrelation-family estimators remain competitive for
+music. The YIN algorithm~\cite{yin2002} replaces the raw
+autocorrelation with a cumulative-mean-normalised difference function
+and an absolute threshold, suppressing the octave errors that plague
+plain autocorrelation; it remains a strong baseline for monophonic
+music and is exposed by the librosa toolkit~\cite{librosa2015}.
+Mauch and Dixon~\cite{pyin2014} extended YIN with probabilistic
+thresholding (pYIN) for frame-level pitch tracking. Spectral methods
+estimate the fundamental from the magnitude spectrum, classically via
+the Fast Fourier Transform~\cite{cooley1965}; they are simple and fast
+but require careful windowing, interpolation, and harmonic
+disambiguation. Learned pitch trackers such as CREPE~\cite{kim2018crepe} use
+convolutional networks to estimate f0 directly from raw audio, but they
+demand training data and GPU inference that a lightweight self-hosted
+tutor cannot assume. Section~\ref{sec:experiments} quantifies the
+YIN/spectral trade-off on violin-like input, including its downstream
+effect on swara labels.
+
+\subsection{Sequence Alignment and Performance Evaluation}
+Dynamic Time Warping~\cite{muller2007} aligns two temporal sequences
+at non-linear speed, which suits music performance comparison where a
+student plays faster or slower than the reference. We adopt DTW over
+ordinal swara sequences, with an optional perceptual cost expressed in
+cents.
+
+\subsection{Retrieval-Augmented Generation}
+Retrieval-augmented generation~\cite{lewis2020, gao2023} grounds
+language-model outputs in retrieved documents. Dense passage retrieval
+relies on transformer embeddings; Sentence-BERT~\cite{reimers2019}
+provides efficient sentence-level vectors, and
+FAISS~\cite{johnson2017} accelerates inner-product search at scale.
+Maximum Marginal Relevance balances relevance and diversity when
+selecting multiple passages. We combine these components with the
+Gemini family of models~\cite{gemini2023} to answer Carnatic-theory
+questions with citations to the course textbook.
+
+\subsection{Intelligent Tutoring and Indian Classical Context}
+Automated tutoring research finds that one-to-one human tutoring is
+hard to match by software, and that effective tutors give immediate,
+specific feedback~\cite{vanlehn2011} --- exactly the gap a
+listening-based practice tool fills for instrumental music. In Carnatic
+music, a raga is a melodic framework defined by ascending and
+descending note patterns and characteristic phrases; the tonic is
+chosen freely per performance~\cite{danielou1968}. Software for such
+music must therefore be tonic-relative rather than fixed to
+A4$=$440~Hz, and must tolerate ornamentation (gamaka) that violates
+Western equal-tempered grids. Web frameworks such as
+Flask~\cite{grinberg2018} and single-page stacks such as React provide
+the delivery layer.
+
+\section{System Architecture}
+\label{sec:architecture}
+
+Figure~\ref{fig:architecture} shows the high-level architecture. The
+system is a two-tier web application: a React~18 single-page frontend
+talks over HTTP/JSON to a Flask backend that exposes 37 REST endpoints.
+Figure~\ref{fig:flowchart} summarises the application workflow.
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.92\textwidth]{system_design.jpg}
+  \caption{System architecture of the Yana Shri platform: frontend
+  pages, backend modules, data stores, and external services.}
+  \label{fig:architecture}
+\end{figure*}
+
+\begin{figure}[!t]
+  \centering
+  \includegraphics[width=0.85\columnwidth]{flowchart.jpg}
+  \caption{High-level flowchart of the Yana Shri application.}
+  \label{fig:flowchart}
+\end{figure}
+
+\subsection{Backend}
+The backend is organised as focused modules: \texttt{api.py} (routing,
+serialisation, authentication), \texttt{audio\_processing.py} (file
+ingest, video-to-audio extraction, contour plotting),
+\texttt{swara\_detection.py} (tonic estimation and swara mapping),
+\texttt{realtime.py} (microphone capture and feedback),
+\texttt{evaluation.py} (DTW scoring), \texttt{chatbot.py} (RAG
+engine), \texttt{courses.py} (course engine and zip-backed video
+streaming), \texttt{ragas.py} (raga catalogue), \texttt{database.py}
+(SQLite), and \texttt{utils.py} (shared configuration). Audio handling
+uses librosa and NumPy; recording uses sounddevice; video extraction
+uses moviepy; plots are rendered headlessly with matplotlib.
+
+\subsection{Frontend}
+The frontend provides ten routed views: login, dashboard, course list,
+chapter (video/quiz/practice), free practice, upload analysis, chatbot,
+raga mode, lesson upload, and an admin course editor. Shared components
+implement the shell layout, sidebar, toasts, theming, and error
+boundaries. An Axios client attaches the JWT to every request. Styling
+uses Tailwind CSS driven by CSS custom properties, giving consistent
+light and dark themes from a single source of truth; framer-motion
+handles page transitions and Recharts renders pitch contours.
+
+\subsection{Data and Storage}
+Table~\ref{tab:stack} lists the technology stack. Users, practice
+sessions, progress, achievements, and calibrations live in SQLite (WAL
+mode); static content (courses, quizzes, ragas) lives in JSON files;
+the chatbot index is a FAISS \texttt{IndexFlatIP} file with a JSON
+side-car of chunks and page metadata. The browser stores the JWT,
+profile, and tonic calibration in \texttt{localStorage}. Course videos
+are served from a single zip archive via on-demand central-directory
+reads and HTTP Range requests (status 206), so multi-gigabyte archives
+are never extracted wholesale.
+
+\begin{table}[!t]
+\centering
+\caption{Technology stack.}
+\label{tab:stack}
+\small
+\begin{tabular}{p{0.24\columnwidth} p{0.66\columnwidth}}
+\toprule
+Layer & Technology \\
+\midrule
+Backend API & Python, Flask, flask-cors (37 endpoints) \\
+Audio analysis & librosa, NumPy, sounddevice, moviepy (YIN, capture) \\
+Machine learning & sentence-transformers (all-MiniLM-L6-v2), faiss-cpu \\
+Language model & Google Gemini API (grounded answers) \\
+Persistence & SQLite (WAL), JSON files, FAISS index \\
+Authentication & PyJWT (HS256), google-auth, werkzeug scrypt \\
+Frontend & React 18, Vite, Tailwind CSS, Axios, Recharts \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Core Methods}
+\label{sec:methods}
+
+\subsection{Signal Model and Framing}
+All audio is resampled to $f_s = 22050$\,Hz and analysed in
+overlapping frames of $W = 2048$ samples with a hop of $H = 512$
+samples (93\,ms frames, 23\,ms hop). Monophonic instrument input is
+modelled as a harmonic series
+\begin{equation}
+  x(t) = \sum_{k=1}^{K} a_k \sin(2\pi k f_0 t + \varphi_k) + n(t),
+  \label{eq:model}
+\end{equation}
+with random phases $\varphi_k$, amplitudes $a_k \propto k^{-0.6}$
+shaped by a body-resonance term (used in the benchmark of
+Section~\ref{sec:setup}), and additive noise $n(t)$ with
+$\mathrm{SNR} = 10\log_{10}(P_{\mathrm{sig}}/P_{\mathrm{noise}})$.
+The estimation problem is to recover $f_0$ per frame from $x$ alone.
+
+\subsection{YIN Pitch Detection}
+\label{sec:yin}
+
+For each frame YIN computes the difference function
+
+\begin{equation}
+  d_t(\tau) = \sum_{j=1}^{W} \bigl(x_j - x_{j+\tau}\bigr)^2,
+  \qquad \tau = 1,\dots,\tau_{\max},
+  \label{eq:diff}
+\end{equation}
+
+which is small when the lag $\tau$ matches the signal period, and
+applies cumulative mean normalisation
+
+\begin{equation}
+  d'_t(\tau) = \frac{d_t(\tau)}{\frac{1}{\tau}\sum_{i=1}^{\tau} d_t(i)},
+  \qquad \tau > 1.
+  \label{eq:cmn}
+\end{equation}
+
+The estimator returns the smallest $\tau$ whose normalised value falls
+below a threshold $\varepsilon$ (librosa default $0.1$), followed by
+parabolic interpolation around the minimum for sub-sample resolution.
+The lag search range is derived from a frequency bound: tonic
+detection uses $f \in [80, 1000]$\,Hz, while interactive practice uses
+the two-octave range $[f_{\min}, f_{\max}] =$ [C2, C7]
+$\approx [65.4, 2093]$\,Hz. Because $d'$ penalises multiples of the
+true period only through the threshold rule, YIN is markedly more
+octave-robust than raw autocorrelation~\cite{yin2002}. Per-frame cost
+is $\mathcal{O}(W \tau_{\max})$ with
+$\tau_{\max} = f_s/f_{\min} = 276$, i.e.\ about $5.7 \times 10^5$
+multiply-accumulate operations; the FFT baseline costs
+$\mathcal{O}(N\log N)$ with the $4\times$ zero-padded length
+$N = 8192$. Section~\ref{sec:runtime} shows both land within a factor
+of two in wall-clock time on this workload.
+
+\subsection{Tonic (Sa) Calibration}
+\label{sec:calibration}
+
+The player records a sustained note; the system rejects silent input
+(RMS $< 10^{-3}$), applies bounded automatic gain (capped at
+$50\times$, to a target peak of $0.5$) so quiet laptop microphones
+still drive the difference function, and runs YIN over the recording.
+Out-of-range and NaN frames are discarded and the tonic estimate is
+the median of the remaining frames,
+
+\begin{equation}
+  \hat{f}_{\mathrm{Sa}} = \operatorname{median}\{\hat{f}_i :
+  f_{\min} \le \hat{f}_i \le f_{\max}\},
+  \label{eq:tonic}
+\end{equation}
+
+with stability $s = \max(0,\, 1 - \sigma_f / \mu_f)$ reported to the
+user. The median has a 50\% breakdown point, so a minority of
+subharmonic frame errors cannot drag the tonic off pitch. If fewer
+than two valid frames exist, the platform falls back to the default
+tonic of 220\,Hz (A3). The calibration is stored client-side and can
+be overridden manually.
+
+\subsection{Swara Classification}
+\label{sec:swara}
+
+Each frame frequency is mapped to a swara by nearest Just-Intonation
+ratio. With $\hat{r} = \hat{f} / \hat{f}_{\mathrm{Sa}}$ and ratio set
+$R = \{r_i\}$ (Table~\ref{tab:ratios}), the label is
+
+\begin{equation}
+  \hat{s} = \arg\min_{s_i} \bigl| \hat{r} - r_i \bigr|.
+  \label{eq:swara}
+\end{equation}
+
+Octave membership is disambiguated with
+$k = \operatorname{round}\!\left(\log_2 (\hat{r} / r^{\ast})\right)$,
+which prevents the upper \swara{Ni} from being confused with a low
+\swara{Sa}. An environment switch replaces the ratio table with
+12-tone equal temperament for Western-oriented exercises. The mapping
+is $O(1)$ per sample and requires no training data.
+
+\begin{table}[!t]
+\centering
+\caption{Just Intonation swara ratios relative to Sa and their cent
+values ($1200\log_2 r$).}
+\label{tab:ratios}
+\small
+\begin{tabular}{lccc}
+\toprule
+Swara & Ratio $r$ & Cents & Half-gap$^{\dagger}$ \\
+\midrule
+\swara{Sa}   & 1.000 & 0.0    & 105 \\
+\swara{Ri}   & 1.125 & 203.9  & 94  \\
+\swara{Ga}   & 1.250 & 386.3  & 56  \\
+\swara{Ma}   & 1.333 & 497.6  & 55  \\
+\swara{Pa}   & 1.500 & 702.0  & 94  \\
+\swara{Dha}  & 1.667 & 884.7  & 89  \\
+\swara{Ni}   & 1.875 & 1088.3 & 57  \\
+$\mathrm{Sa}^{\prime}$ & 2.000 & 1200.0 & 55 \\
+\bottomrule
+\multicolumn{4}{l}{\footnotesize $^{\dagger}$Smallest distance
+(cents) from the swara centre to a decision boundary.}
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:ratios} also lists, for each swara, the \emph{half-gap}
+--- the smallest distance in cents from the swara centre to the
+decision boundary shared with a neighbour. The minimum half-gap over
+all swaras is 55\,cents (\swara{Ma}); this quantity governs the
+tonic-miscalibration tolerance analysed in
+Section~\ref{sec:tonic_sens}.
+
+\subsection{Contour Cleaning and Summarisation}
+Raw YIN contours are noisy, so the pipeline applies (i)~a noise gate
+that replaces frames whose energy falls below $0.02$ with NaN,
+(ii)~a centred moving-average filter of window 5 that suppresses
+frame-to-frame jitter while preserving NaN gaps, and (iii)~run-length
+summarisation that keeps only swaras observed at least
+\texttt{min\_run} $= 3$ consecutive times, converting a frame sequence
+into a readable note sequence.
+
+\subsection{DTW-Based Performance Evaluation}
+\label{sec:dtw}
+
+Detected and expected swara sequences are converted to ordinal indices
+$a_i, b_j \in \{0,\dots,6\}$ (or to cents offsets from Sa for a
+perceptual cost) and aligned by dynamic time warping:
+
+\begin{equation}
+  \gamma(i,j) = c(i,j) + \min\bigl\{\gamma(i-1,j),\;
+  \gamma(i,j-1),\;\gamma(i-1,j-1)\bigr\},
+  \label{eq:dtw}
+\end{equation}
+
+with $c(i,j) = |a_i - b_j|$, boundary conditions
+$\gamma(0,0)=c(0,0)$, and $\mathcal{O}(nm)$ complexity for sequences
+of length $n$ and $m$. Accuracy is normalised by the longer sequence:
+
+\begin{equation}
+  A = \max\!\left(0,\; 100 - \frac{100 \cdot D}
+  {\max(1,\, n_{\mathrm{det}},\, n_{\mathrm{exp}})}\right),
+  \label{eq:acc}
+\end{equation}
+
+where $D = \gamma(n_{\mathrm{det}}, n_{\mathrm{exp}})$. Scores are
+mapped to feedback bands: $A \ge 85$ ``Excellent'', $A \ge 70$
+``Good'', $A \ge 50$ ``Needs Practice'', otherwise ``Poor''. Because
+DTW warps time, a student who rushes or drags a phrase still receives
+a fair score.
+
+\subsection{Real-Time Practice Feedback}
+\label{sec:realtime}
+
+Interactive practice records 2\,s of audio (3\,s in long-note mode for
+sustained gamakas; clamped to $[1,6]$\,s), runs YIN, and takes the
+median pitch $\hat{f}$ with stability $s = \max(0, 1 -
+\sigma_f/\mu_f)$. Against the target frequency
+$f_{\mathrm{exp}} = \hat{f}_{\mathrm{Sa}} \cdot r_{\mathrm{exp}}$ the
+deviation ratio $\delta = |\hat{f} - f_{\mathrm{exp}}| /
+f_{\mathrm{exp}}$ drives a confidence score
+
+\begin{equation}
+  c = \max\bigl(0,\; 1 - 4\,\delta\bigr),
+  \label{eq:conf}
+\end{equation}
+
+and the label is \emph{Correct} if the mapped swara equals the target,
+else \emph{Too Sharp} or \emph{Too Flat} according to the sign of
+$\hat{f} - f_{\mathrm{exp}}$. Coaching text reports the deviation in
+cents, $1200\log_2(\hat{f}/f_{\mathrm{exp}})$, and switches advice at
+the $\pm 50$-cent boundary (finger position vs.\ bow pressure). A
+synthesised reference tone (sine, 0.5 amplitude, 100\,ms
+raised-cosine fades) is generated on demand for the target swara.
+
+\subsection{Retrieval-Augmented Chatbot}
+\label{sec:rag}
+
+The RAG pipeline prepares the textbook once per index build:
+
+\begin{enumerate}
+  \item \textbf{Chunking.} Pages are split on paragraph boundaries
+  and merged into chunks of up to 500 words with 50 words of overlap;
+  each chunk retains book and page metadata for citation.
+  \item \textbf{Embedding.} Chunks are embedded with
+  all-MiniLM-L6-v2 (384 dimensions) and L2-normalised, so inner
+  product equals cosine similarity.
+  \item \textbf{Indexing.} Embeddings are stored in a FAISS
+  \texttt{IndexFlatIP} and cached on disk to avoid rebuilds at
+  startup; a background thread pre-warms the index so the first
+  question does not pay the build cost.
+  \item \textbf{Diverse retrieval.} At query time the top 18
+  candidates are re-ranked with MMR and the best 6 are kept:
+  \begin{equation}
+    \mathrm{MMR}(d) = \lambda \,\mathrm{sim}(q,d)
+    - (1-\lambda) \max_{d' \in S} \mathrm{sim}(d, d'),
+    \qquad \lambda = 0.3.
+    \label{eq:mmr}
+  \end{equation}
+  \item \textbf{Generation.} Up to 8000 characters of context are
+  sent to Gemini (temperature $0.15$, max output 8192 tokens) with a
+  system prompt that demands structure and \emph{explicit page-level
+  citations}.
+  \item \textbf{Fallback.} If no API key is present, an extractive
+  fallback scores sentences by query-word overlap and returns the
+  most relevant passages, so the chatbot degrades rather than fails.
+\end{enumerate}
+
+\subsection{Course Engine, Security, and Delivery}
+Chapters contain a video, a quiz (multiple choice, true/false, swara
+matching, raga questions), and a guided practice; each step unlocks
+the next and quizzes pass at 70\%. Rule-based achievements reward
+completion. Passwords are hashed with scrypt; sessions are 24-hour
+HS256 JWTs; Google sign-in verifies ID tokens server-side; admin
+routes require an admin claim. Videos stream from \texttt{Course.zip}
+with parsed \texttt{Range} headers and per-entry lazy caching, so only
+played clips touch the disk.
+
+\section{Experimental Evaluation}
+\label{sec:experiments}
+
+\subsection{Frame-Level Benchmark Setup}
+\label{sec:setup}
+
+The benchmark is fully synthetic, giving exact ground truth, and runs
+as a standalone script outside the application code base (fixed random
+seed).
+
+\begin{itemize}
+  \item \textbf{Signals.} Two-second monophonic signals at
+  22050\,Hz with fundamental $f_0 \sim \mathcal{U}[150, 700]$\,Hz
+  (25 values, shared across all conditions for a paired comparison).
+  \emph{Pure sine}: a single sinusoid. \emph{Violin-like}: 12
+  harmonics with amplitudes $k^{-0.6}$ shaped by a body-resonance
+  factor $1 + 3\exp\!\left(-\frac{1}{2}\left(\frac{k f_0 -
+  600}{300}\right)^{2}\right)$, random phases, peak-normalised ---
+  deliberately making the second or third harmonic competitive with
+  the fundamental, as in Eq.~\eqref{eq:model}.
+  \item \textbf{Noise.} Additive white Gaussian noise at
+  $\mathrm{SNR} \in \{0,5,10,15,20,25,30\}$\,dB plus a noise-free
+  condition.
+  \item \textbf{YIN estimator.} \texttt{librosa.yin} with
+  $f \in [80, 1000]$\,Hz, frame 2048, hop 512 (identical framing to
+  the platform).
+  \item \textbf{FFT estimator.} Hanning-windowed real FFT of each
+  frame, $4\times$ zero-padding, magnitude peak picked inside the
+  same $[80,1000]$\,Hz band, refined by parabolic interpolation of
+  the three bins around the peak.
+  \item \textbf{Metrics.} Frame error in cents,
+  $e = 1200\log_2(\hat{f}/f_0)$; root-mean-square error (RMSE) over
+  valid frames; raw pitch accuracy (RPA), the fraction of \emph{all}
+  frames within $\pm 50$ cents; octave-error rate
+  ($|e| > 1100$ cents); and wall-clock runtime (best of three runs).
+  Each condition aggregates 25 paired trials.
+  \item \textbf{Statistical testing.} Per-trial RMSEs are compared
+  with a paired Wilcoxon signed-rank test ($n = 25$) per condition.
+\end{itemize}
+
+\subsection{Frame-Level Results}
+\label{sec:results}
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.98\textwidth]{yin_vs_fft_comparison.jpg}
+  \caption{Comparative evaluation of YIN and FFT pitch detection on
+  violin-like and pure-tone signals. (a)~Frame-level RMSE in cents
+  (log scale) versus SNR. (b)~Raw pitch accuracy (frames within 50
+  cents) versus SNR. (c)~Cumulative distribution of absolute frame
+  error at 10\,dB, with the 50-cent tolerance marked.
+  (d)~Processing time versus signal duration (log--log). Solid =
+  violin-like signal, dashed = pure sine.}
+  \label{fig:benchmark}
+\end{figure*}
+
+\begin{table*}[!t]
+\centering
+\caption{Frame-level RMSE (cents) and raw pitch accuracy (\%, within
+50 cents) per condition (25 trials each; mean over trials).}
+\label{tab:benchmark}
+\small
+\begin{tabular}{l c c c c c}
+\toprule
+& & \multicolumn{2}{c}{YIN} & \multicolumn{2}{c}{FFT} \\
+\cmidrule(lr){3-4} \cmidrule(lr){5-6}
+Signal & SNR (dB) & RMSE (cents) & RPA (\%) & RMSE (cents) & RPA (\%) \\
+\midrule
+\multirow{8}{*}{Sine} & 0    & 1309.8 & 40.5  & 0.9  & 100.0 \\
+                       & 5    & 413.2  & 86.7  & 0.5  & 100.0 \\
+                       & 10   & 17.1   & 99.9  & 0.3  & 100.0 \\
+                       & 15   & 3.3    & 100.0 & 0.2  & 100.0 \\
+                       & 20   & 2.1    & 100.0 & 0.2  & 100.0 \\
+                       & 25   & 1.8    & 100.0 & 0.1  & 100.0 \\
+                       & 30   & 1.7    & 100.0 & 0.1  & 100.0 \\
+                       & clean& 1.6    & 100.0 & 0.1  & 100.0 \\
+\midrule
+\multirow{8}{*}{Violin-like} & 0    & 1418.8 & 44.7  & 155.2 & 91.5  \\
+                             & 5    & 464.4  & 83.5  & 129.1 & 92.8  \\
+                             & 10   & 158.3  & 91.1  & 122.4 & 92.8  \\
+                             & 15   & 1.3    & 100.0 & 105.2 & 93.3  \\
+                             & 20   & 1.1    & 100.0 & 97.9  & 92.8  \\
+                             & 25   & 1.0    & 100.0 & 94.2  & 92.3  \\
+                             & 30   & 1.0    & 100.0 & 106.1 & 92.0  \\
+                             & clean& 1.0    & 100.0 & 100.1 & 92.1  \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[!t]
+\centering
+\caption{Distribution of absolute frame error (cents) on violin-like
+signals, pooled over all frames and trials.}
+\label{tab:percentiles}
+\small
+\begin{tabular}{c c c c c c c}
+\toprule
+& \multicolumn{3}{c}{YIN} & \multicolumn{3}{c}{FFT} \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7}
+SNR & p50 & p90 & p95 & p50 & p90 & p95 \\
+\midrule
+0    & 1195 & 2403 & 2789 & 0.6  & 3.6  & 1200 \\
+5    & 4.7  & 1200 & 1201 & 0.3  & 1.9  & 1200 \\
+10   & 1.9  & 5.1  & 1200 & 0.2  & 1.1  & 1200 \\
+15   & 1.0  & 2.6  & 2.9  & 0.1  & 0.6  & 1200 \\
+20   & 0.8  & 2.1  & 2.4  & 0.1  & 0.4  & 1200 \\
+25   & 0.7  & 2.0  & 2.3  & 0.04 & 0.3  & 1200 \\
+30   & 0.6  & 2.0  & 2.2  & 0.03 & 0.2  & 1200 \\
+clean& 0.7  & 2.0  & 2.1  & 0.02 & 0.1  & 1200 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:benchmark} and Figure~\ref{fig:benchmark} show three
+clear regimes:
+
+\begin{enumerate}
+  \item \textbf{Violin-like signals, moderate SNR (YIN wins by two
+  orders of magnitude).} From 15\,dB upward YIN reaches RMSE
+  $\approx 1$\,cent with 100\% RPA, while the FFT baseline never
+  improves beyond $\approx 94$--$106$\,cents and 92--93\% RPA
+  \emph{even in the noise-free condition}. The limiting factor is
+  harmonic confusion: the body resonance makes the second or third
+  harmonic as strong as the fundamental, so peak-picking locks onto
+  the wrong partial. YIN's difference function responds to the true
+  period and is unaffected. Panel~(c) makes the difference visible
+  as a heavy right tail for FFT (about 8\% of frames beyond 1100
+  cents at 10\,dB), whereas YIN's CDF reaches 0.90 near 5\,cents
+  and 0.95 near 1200\,cents at 10\,dB (Table~\ref{tab:percentiles}).
+  \item \textbf{Pure tones (FFT wins).} With a single spectral line
+  the FFT estimator is essentially exact (0.1--0.9\,cents, 100\% RPA
+  at every SNR): windowing concentrates signal energy into one bin
+  while wideband noise is spread across all bins, giving large
+  processing gain. YIN is competitive from 10\,dB up (1.6--17\,cents)
+  but collapses at 0--5\,dB (40--87\% RPA), frequently locking onto
+  subharmonics (e.g.\ 220\,Hz instead of 440\,Hz).
+  \item \textbf{Very low SNR (both degrade, differently).} At
+  0\,dB the violin-like condition gives FFT 91.5\% versus YIN 44.7\%:
+  spectral integration rescues FFT when noise is broadband, while
+  YIN's threshold rule latches onto spurious minima. This is the
+  operating region where a practical system must add denoising or
+  reject the input.
+\end{enumerate}
+
+\subsubsection{Error Distributions Are Structurally Different}
+Table~\ref{tab:percentiles} pools all frame errors per condition.
+The two estimators fail in qualitatively different ways. YIN's
+distribution is \emph{uniform}: above 15\,dB even the 95th percentile
+stays below 3\,cents, and the entire distribution shifts smoothly
+with SNR. FFT's distribution is \emph{bimodal}: the median frame is
+near-perfect (0.02\,cents at clean), but the 95th percentile sits at
+exactly $\approx 1200$\,cents at \emph{every} SNR, revealing a
+persistent population of octave errors that noise neither creates nor
+removes. Octave-error rates confirm this: for violin-like input at
+10\,dB, YIN makes octave-scale mistakes on 8.9\% of frames and FFT on
+7.2\%; at 20\,dB and clean, YIN's rate falls to 0\% while FFT remains
+at 7.2\% and 7.9\%. For pure tones, octave errors are essentially
+absent for both (FFT 0\%; YIN 0.09\% at 10\,dB).
+
+\subsubsection{Significance and Trial-Level Wins}
+Paired Wilcoxon tests on per-trial RMSE reject equality of the two
+estimators at $p < 0.05$ in 15 of 16 conditions (the exception is
+violin-like at 30\,dB, $p = 0.067$); on pure tones every condition
+gives $p \approx 6 \times 10^{-8}$ in FFT's favour. On violin-like
+input the test statistics expose a mean/median tension: FFT has the
+smaller \emph{median} trial error and wins 21--22 of 25 paired trials
+at every SNR, yet YIN has the smaller \emph{mean} error from 10\,dB
+upward because FFT's losing trials fail catastrophically (octave
+locks) while YIN's errors, when they occur, stay bounded. A tutor
+that scores every frame must therefore care about the tail, not only
+the typical frame --- precisely the behaviour summarised in
+Table~\ref{tab:percentiles}.
+
+\subsubsection{Dependence on Pitch Register}
+\label{sec:register}
+Table~\ref{tab:register} splits violin-like trials at 10\,dB by
+$f_0$. The FFT failure is concentrated in the low register: below
+300\,Hz, so many harmonic partials fall inside the $[80,1000]$\,Hz
+analysis band, that peak-picking is wrong on most trials
+($\approx 770$\,cents mean), while above 300\,Hz it is near-exact.
+YIN shows the opposite profile: it is stable in the low register and
+suffers occasional catastrophic trials in the mid/high register at
+10\,dB (means of 71 and 259\,cents against medians of 2.1 and
+3.3\,cents) --- subharmonic locks that inflate the mean but leave the
+typical frame intact. The two estimators' failure modes are
+complementary in register as well as in SNR.
+
+\begin{table}[!t]
+\centering
+\caption{Violin-like trials at 10\,dB split by fundamental register:
+per-trial RMSE mean/median (cents).}
+\label{tab:register}
+\small
+\begin{tabular}{l c c c}
+\toprule
+Register & $n$ & YIN mean/med & FFT mean/med \\
+\midrule
+$150$--$300$~Hz & 4  & 1.3 / 1.4   & 768.7 / 813.8 \\
+$300$--$500$~Hz & 7  & 70.5 / 2.1  & 0.4 / 0.4 \\
+$500$--$700$~Hz & 14 & 259.1 / 3.3 & 0.2 / 0.2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Application-Level Swara Accuracy}
+\label{sec:swara_acc}
+
+Frame-level metrics do not directly measure what the platform
+\emph{does}: mapping frequencies to swaras. We therefore repeated the
+experiment with fundamentals placed exactly on the eight JI swara
+pitches at a 220\,Hz tonic (10 trials per swara per SNR) and counted
+frames whose predicted swara equals the true swara.
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.98\textwidth]{swara_evaluation.jpg}
+  \caption{Application-level evaluation. (a)~Swara classification
+  accuracy versus SNR for exact-JI fundamentals at a 220\,Hz tonic.
+  (b)~Accuracy under tonic miscalibration (clean conditions); labels
+  are invariant up to $\pm 50$\,cents because every JI decision cell
+  is wider than the perturbation. (c)~Vibrato tracking at 20\,dB:
+  deviation of the estimated frequency from the 330\,Hz centre, with
+  ground truth overlaid.}
+  \label{fig:swara}
+\end{figure*}
+
+\begin{table}[!t]
+\centering
+\caption{Swara classification accuracy (\%) per swara at 10\,dB and
+clean (exact-JI fundamentals, 220\,Hz tonic).}
+\label{tab:perswara}
+\small
+\begin{tabular}{l c c c c}
+\toprule
+& \multicolumn{2}{c}{10\,dB} & \multicolumn{2}{c}{Clean} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5}
+Swara & YIN & FFT & YIN & FFT \\
+\midrule
+\swara{Sa}  & 100.0 & 31.5 & 100.0 & 1.5  \\
+\swara{Ri}  & 100.0 & 39.5 & 100.0 & 1.0  \\
+\swara{Ga}  & 100.0 & 87.0 & 100.0 & 100.0 \\
+\swara{Ma}  & 100.0 & 99.9 & 100.0 & 100.0 \\
+\swara{Pa}  & 100.0 & 100.0 & 100.0 & 100.0 \\
+\swara{Dha} & 100.0 & 100.0 & 100.0 & 100.0 \\
+\swara{Ni}  & 99.5  & 100.0 & 100.0 & 100.0 \\
+$\mathrm{Sa}^{\prime}$ & 100.0 & 100.0 & 100.0 & 100.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:swara}(a) summarises the result. YIN reaches
+99.9--100\% swara accuracy from 10\,dB upward (92.9\% at 5\,dB,
+58.2\% at 0\,dB). FFT peaks at only 82.2\% (10\,dB) and \emph{falls}
+to 75.3\% in noise-free conditions: because its errors are octave
+locks, noise occasionally attenuates the confusable harmonic and
+\emph{restores} the correct label, so accuracy is non-monotone in
+SNR. Table~\ref{tab:perswara} locates the damage: on clean input the
+FFT baseline classifies \swara{Sa} correctly on 1.5\% of frames and
+\swara{Ri} on 1.0\% --- the second harmonic of 220\,Hz and
+247.5\,Hz lands at ratios 2.0 and 2.25, which are closer to
+$\mathrm{Sa}^{\prime}$ than to \swara{Sa}/\swara{Ri} --- while all
+other swaras are at 100\%. The failure is structural, not noisy: the
+platform's central note (\swara{Sa}) is exactly the note FFT
+misidentifies most.
+
+\subsection{Tonic Miscalibration Sensitivity}
+\label{sec:tonic_sens}
+
+How wrong can the tonic estimate be before swara labels flip? We
+re-classified the clean estimates with deliberately biased tonics
+($\pm 10$, $\pm 25$, $\pm 50$\,cents). Figure~\ref{fig:swara}(b)
+shows accuracy is \emph{invariant}: YIN stays at 100.0\% and FFT at
+75.3\% for every offset tested. The reason is geometric
+(Table~\ref{tab:ratios}): a tonic bias of $\Delta$ cents translates
+every apparent ratio by $\Delta$ cents, and a label flips only when
+$\Delta$ exceeds the half-gap to the nearest decision boundary. The
+smallest half-gap is 55\,cents (\swara{Ma}); hence any calibration
+error below $\pm 50$\,cents --- comfortably wider than a steady
+sustained note should produce --- cannot change the feedback the
+student sees. This margin is a free property of the Just Intonation
+lattice and needs no algorithmic support.
+
+\subsection{Vibrato Tracking}
+\label{sec:vibrato}
+
+Gamaka begins with controlled vibrato, so we tested tracking of a
+5.5\,Hz, $\pm 50$-cent sinusoidal frequency modulation at 20\,dB
+around two centres: \swara{Ri} (247.5\,Hz) and \swara{Pa}
+(330\,Hz). Metrics compare the estimated contour to ground truth
+(RMSE in cents; Pearson $r$; gain
+$\mathrm{cov}(\hat{e}, e)/\mathrm{var}(e)$, where 1.0 is ideal).
+YIN tracks both centres with $r = 0.98$ and RMSE $\approx 12.7$\,cents
+at gain 0.69 --- the estimate follows the modulation faithfully but
+with attenuated depth, the expected low-pass effect of 93\,ms frames
+over an 182\,ms vibrato period. FFT is context-dependent: at the
+330\,Hz centre it attains $r = 0.99$ and RMSE 5.8\,cents (gain 0.89),
+but at 247.5\,Hz it fails outright (RMSE 326\,cents, $r \approx 0$)
+because the body-resonance harmonic dominates at that register ---
+the same structural weakness seen in Table~\ref{tab:register}. Shorter
+frames would raise the vibrato gain for both estimators and form a
+natural extension of the real-time pipeline.
+
+\subsection{Runtime}
+\label{sec:runtime}
+
+\begin{table}[!t]
+\centering
+\caption{Runtime on violin-like input at 10\,dB (milliseconds, best
+of three).}
+\label{tab:runtime}
+\small
+\begin{tabular}{ccc}
+\toprule
+Duration (s) & YIN (ms) & FFT (ms) \\
+\midrule
+0.5 & 5.7   & 6.8 \\
+1.0 & 15.0  & 14.1 \\
+2.0 & 32.9  & 26.6 \\
+4.0 & 70.1  & 52.1 \\
+8.0 & 171.3 & 112.3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:runtime} reports computational cost: both estimators
+scale approximately linearly with duration and differ by less than a
+factor of two, with the vectorised FFT $\approx 35\%$ faster at 8\,s.
+Neither is a bottleneck for the platform's 2--3\,second practice
+windows (tens of milliseconds), and YIN's 33\,ms for a 2\,s window is
+1.7\% of the window itself, well within interactive budgets.
+
+\subsection{System Evaluation}
+\label{sec:testing}
+
+The backend ships a pytest suite in three modules: swara mapping (11
+tests: exact-ratio round trips, off-tonic inputs, invalid
+frequencies, raga filters), evaluation (7 tests: identity, offset,
+and empty DTW cases; perfect, partial, and no-pitch scoring), and the
+chatbot (2 tests: page metadata on chunks, index construction with a
+dummy embedder). All \textbf{20 tests pass} against the current code
+base. Operationally, the Flask server pre-warms the chat index in a
+background thread; the frontend shows an explicit
+backend-connected/offline indicator; chat answers render as markdown
+with citation pills (``Carnatic Book1, p.~42''); errors surface
+through a toast system and an error boundary prevents white-screen
+crashes.
+
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Design Guidance for Pitch-Driven Music Tutors}
+The benchmark and the application-level study agree on four points:
+
+\begin{enumerate}
+  \item \textbf{Estimator choice should follow the signal, not
+  habit.} For instrument-like input at realistic practice SNR
+  ($\ge 15$\,dB), YIN delivers cent-level accuracy and 100\% swara
+  labels where a spectral peak picker saturates at $\approx
+  100$\,cents and 75--82\% --- the difference between a tutor that
+  can trust its own feedback and one that cannot. For pure-tone
+  reference comparisons or sub-10\,dB conditions the spectral
+  baseline is superior, suggesting a quality-gated hybrid.
+  \item \textbf{Mind the tail, not just the median.} FFT's median
+  frame is excellent; its octave-error floor (Table~\ref{tab:percentiles})
+  is what destroys swara labels on \swara{Sa} and \swara{Ri}.
+  Aggregate metrics that hide bimodality (e.g.\ median-only
+  reporting) would have missed the failure entirely.
+  \item \textbf{Pedagogical tolerances are geometric.} The
+  $\pm 50$-cent coaching threshold and the $\pm 50$-cent tonic
+  invariance margin both fall out of the JI half-gap structure --- no
+   calibration machinery is needed below 55\,cents of tonic error.
+  \item \textbf{Reject or re-prompt under severe noise.} Below
+  $\approx 10$\,dB both estimators degrade sharply (YIN 58\%
+  swara accuracy at 0\,dB); the stability score $s$ already computed
+  by calibration is a natural gate for suppressing feedback in that
+  regime.
+\end{enumerate}
+
+\subsection{Threats to Validity}
+The benchmark is synthetic: real violin recordings add bow noise,
+drift, and non-harmonic partials not modelled by
+Eq.~\eqref{eq:model}, and our body-resonance shaping is a single
+parametric hump rather than a measured instrument body. The
+application-level study uses fundamentals exactly on JI centres,
+which is the favourable case for the classifier; detuned playing
+would erode FFT's remaining correct swaras before YIN's. Swara
+accuracy is frame-level, whereas the platform aggregates frames into
+runs (\texttt{min\_run} $= 3$), which would suppress isolated frame
+errors and thus \emph{understate} both estimators' run-level
+accuracy. Runtime figures come from one machine and a development
+server; they establish orders of magnitude, not cross-platform
+norms.
+
+\section{Limitations and Future Work}
+\label{sec:limits}
+
+\textbf{Musical coverage.} Practice operates on single sustained
+notes; there is no multi-note passage model, no gamaka classifier,
+and no tala (rhythm) analysis. Raga mode checks note membership only,
+not characteristic phrases. Extending DTW with a perceptual cents
+cost over continuous contours, shortening the analysis frame to raise
+vibrato gain (Section~\ref{sec:vibrato}), and adding
+vibrato-rate/depth features would move the system from note checking
+toward phrase coaching.
+
+\textbf{Pitch estimation.} The benchmark shows degradation below
+$\approx 10$\,dB SNR and occasional octave slips in the transition
+band; browser-side capture with noise reduction, signal-quality
+gating driven by the existing stability score, and a hybrid
+YIN/spectral switch --- spectral below 10\,dB, YIN above --- are
+natural next steps, as is a pYIN tracker~\cite{pyin2014} for
+probabilistic confidence per frame.
+
+\textbf{Knowledge base.} The chatbot has no conversational memory,
+its embedder is a small general-purpose model, and PDF extraction
+loses tables and notation. Domain-adaptive embedding fine-tuning,
+retrieval over structured raga/lesson records as well as prose, and
+multi-turn context would improve answer quality.
+
+\textbf{Platform engineering.} JWTs cannot be revoked server-side;
+there is no password reset or e-mail verification; SQLite limits
+concurrent writers; and no caching layer exists beyond the FAISS
+index. A longitudinal user study with novice violinists has not yet
+been conducted --- the present evaluation rests on unit tests and
+controlled signal experiments.
+
+\textbf{Pedagogy.} Quiz attempts are not randomised, there is no
+spaced repetition, and instructor-facing analytics are limited to raw
+session history.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Yana Shri demonstrates that a practical, self-contained AI tutor for
+Carnatic violin can be assembled from well-understood components: YIN
+pitch estimation, tonic-relative Just Intonation mapping, DTW phrase
+scoring, a gated course engine, and a citation-grounded RAG chatbot
+--- delivered as a 37-endpoint Flask API and a themed React
+single-page application. Our controlled evaluation explains and
+justifies the central design choice at three levels of abstraction.
+At the frame level, for violin-like signals at SNR $\ge 15$\,dB, YIN
+attains $\approx 1$\,cent RMSE and 100\% raw pitch accuracy where a
+spectral-peak FFT baseline saturates near 100\,cents and 92\%, with
+error distributions that are uniform for YIN but bimodal (an
+octave-error floor) for FFT --- a difference hidden by medians and
+exposed by percentiles, octave rates, and paired significance tests.
+At the application level, this translates into 100\% versus
+$\le 82$\% swara accuracy, with FFT failing on 98--99\% of
+\swara{Sa}/\swara{Ri} frames even in noise-free conditions, while YIN
+tracks vibrato at $r = 0.98$. At the interface level, the Just
+Intonation geometry guarantees swara labels are invariant to tonic
+errors below 55\,cents. Conversely, below 10\,dB both estimators
+fail, and FFT dominates on pure tones --- a trade-off that motivates
+quality-gated hybrid estimation as future work. With 20 passing tests
+and reproducible benchmark code, the platform provides a solid base
+for adding ornamentation awareness, multi-note evaluation, and
+classroom analytics.
+
+\begin{thebibliography}{15}
+
+\bibitem{yin2002}
+A.~de~Cheveign\'{e} and H.~Kawahara,
+``YIN, a fundamental frequency estimator for speech and music,''
+\emph{Journal of the Acoustical Society of America}, vol.~111, no.~4,
+pp.~1917--1930, 2002.
+
+\bibitem{pyin2014}
+M.~Mauch and S.~Dixon,
+``pYIN: a fundamental frequency estimator using probabilistic threshold
+distributions,''
+in \emph{Proc. IEEE Int. Conf. Acoustics, Speech and Signal Processing
+(ICASSP)}, 2014, pp.~6594--6598.
+
+\bibitem{librosa2015}
+B.~McFee, C.~Raffel, D.~Liang, D.~P.~W.~Ellis, M.~McVicar, E.~Battenberg,
+and O.~Nieto,
+``librosa: Audio and Music Signal Analysis in Python,''
+in \emph{Proc. 14th Python in Science Conf.}, 2015, pp.~18--25.
+
+\bibitem{cooley1965}
+J.~W.~Cooley and J.~W.~Tukey,
+``An algorithm for the machine calculation of complex Fourier series,''
+\emph{Mathematics of Computation}, vol.~19, no.~90, pp.~297--301, 1965.
+
+\bibitem{vaswani2017}
+A.~Vaswani \emph{et al.},
+``Attention is All you Need,''
+in \emph{Advances in Neural Information Processing Systems (NeurIPS)},
+vol.~30, 2017, pp.~5998--6008.
+
+\bibitem{kim2018crepe}
+J.~W.~Kim, J.~Salamon, P.~Li, and J.~P.~Bello,
+``CREPE: A Convolutional Representation for Pitch Estimation,''
+in \emph{Proc. IEEE Int. Conf. Acoustics, Speech and Signal Processing
+(ICASSP)}, 2018, pp.~161--165.
+
+\bibitem{devlin2019}
+J.~Devlin, M.-W.~Chang, K.~Lee, and K.~Toutanova,
+``BERT: Pre-training of Deep Bidirectional Transformers for Language
+Understanding,''
+in \emph{Proc. Conf. North American Chapter of the Association for
+Computational Linguistics (NAACL)}, 2019, pp.~4171--4186.
+
+\bibitem{muller2007}
+M.~M\"{u}ller,
+\emph{Information Retrieval for Music and Motion}.
+Berlin: Springer, 2007.
+
+\bibitem{lewis2020}
+P.~Lewis, E.~Perez, A.~Piktus, F.~Petroni, V.~Karpukhin, N.~Goyal,
+H.~K\"{u}ttler, M.~Lewis, W.-t.~Yih, T.~Rockt\"{a}schel, E.~Kiela, and
+S.~Riedel,
+``Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks,''
+in \emph{Advances in Neural Information Processing Systems (NeurIPS)},
+vol.~33, 2020, pp.~9459--9474.
+
+\bibitem{gao2023}
+Y.~Gao, Y.~Xiong, X.~Gao, K.~Jia, J.~Pan, Y.~Bi, Y.~Dai, J.~Li,
+K.~Wang, and H.~Wang,
+``Retrieval-Augmented Generation for Large Language Models: A Survey,''
+\emph{arXiv preprint arXiv:2312.10997}, 2023.
+
+\bibitem{reimers2019}
+N.~Reimers and I.~Gurevych,
+``Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks,''
+in \emph{Proc. Conf. Empirical Methods in Natural Language Processing
+(EMNLP)}, 2019, pp.~3982--3992.
+
+\bibitem{johnson2017}
+J.~Johnson, M.~Douze, and H.~J\'{e}gou,
+``Billion-scale similarity search with GPUs,''
+\emph{arXiv preprint arXiv:1702.08734}, 2017.
+
+\bibitem{gemini2023}
+R.~Anil \emph{et al.},
+``Gemini: A Family of Highly Capable Multimodal Models,''
+\emph{arXiv preprint arXiv:2312.11805}, 2023.
+
+\bibitem{vanlehn2011}
+K.~VanLehn,
+``The relative effectiveness of human tutoring, intelligent tutoring
+systems, and other tutoring systems,''
+\emph{Educational Psychologist}, vol.~46, no.~4, pp.~197--221, 2011.
+
+\bibitem{danielou1968}
+A.~Dani\'{e}lou,
+\emph{The Raga of Northern Indian Music}.
+London: George Allen \& Unwin, 1968.
+
+\bibitem{grinberg2018}
+M.~Grinberg,
+\emph{Flask Web Development}, 2nd~ed.
+Sebastopol, CA: O'Reilly Media, 2018.
+
+\end{thebibliography}
+
+\end{document}

@@ -21,8 +21,8 @@ class ErrorBoundary extends Component {
         <div className="flex min-h-[40vh] items-center justify-center">
           <div className="text-center space-y-4">
             <div className="text-5xl">⚠️</div>
-            <h2 className="text-xl font-semibold text-white">Something went wrong</h2>
-            <p className="text-sm text-white/50 max-w-md">
+            <h2 className="text-xl font-semibold text-primary">Something went wrong</h2>
+            <p className="text-sm text-secondary max-w-md">
               {this.state.error?.message || "An unexpected error occurred."}
             </p>
             <Button
