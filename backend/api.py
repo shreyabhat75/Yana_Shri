@@ -40,7 +40,7 @@ from audio_processing import (
     summarize_swaras,
     energy_per_frame,
 )
-from swara_detection import pitch_to_swaras, freq_to_swara, noise_gate
+from swara_detection import pitch_to_swaras, freq_to_swara, noise_gate, estimate_tonic, smooth_labels
 from swara_detection import detect_sa
 from evaluation import evaluate_performance
 from realtime import detect_pitch as realtime_detect_pitch
@@ -302,14 +302,30 @@ def detect_swaras_from_file(file_path, allowed_swaras=None, sa_freq=None):
     # Apply noise gate to filter out silence/background
     energy = energy_per_frame(y)
     pitch = noise_gate(pitch, energy, threshold=0.01)
-    
-    detected = pitch_to_swaras(pitch, sa_freq=sa_freq or SA_FREQ, allowed_swaras=allowed_swaras)
+
+    # When no tonic was provided, estimate it from the recording itself
+    # instead of silently assuming the default Sa.
+    sa_source = "given"
+    used_sa = sa_freq
+    if not used_sa:
+        estimated = estimate_tonic(pitch)
+        if estimated:
+            used_sa = estimated
+            sa_source = "estimated"
+        else:
+            used_sa = SA_FREQ
+            sa_source = "default"
+
+    detected = pitch_to_swaras(pitch, sa_freq=used_sa, allowed_swaras=allowed_swaras)
+    detected = smooth_labels(detected)
     summarized = summarize_swaras(detected, min_run=3)
     return {
         "pitch": pitch,
         "swaras": detected,
         "summary": summarized,
         "sr": sr,
+        "sa_freq": used_sa,
+        "sa_source": sa_source,
     }
 
 
@@ -399,7 +415,9 @@ def upload():
         audio_path = upload_path
 
     raga = (request.form.get("raga") or "").strip()
-    sa_freq = _resolve_sa(request.form.get("sa"))
+    sa_input = (request.form.get("sa") or "").strip()
+    # Empty Sa -> let the detector auto-estimate the tonic from the recording.
+    sa_freq = _resolve_sa(sa_input) if sa_input else None
 
     allowed_swaras = None
     expected_swaras = None
@@ -422,9 +440,11 @@ def upload():
         return jsonify({"error": "Pitch analysis failed on this file. Try a shorter clip with clear violin audio."}), 400
     detected_swaras = detection["swaras"]
     evaluation = evaluate_performance(detected_swaras, expected_swaras)
+    sa_used = detection.get("sa_freq") or sa_freq or SA_FREQ
+    sa_source = detection.get("sa_source", "given")
 
     plot_path = os.path.join(OUTPUT_DIR, "pitch_plot.png")
-    save_pitch_plot(detection["pitch"], detection["sr"], sa_freq, plot_path)
+    save_pitch_plot(detection["pitch"], detection["sr"], sa_used, plot_path)
 
     graph_data_url = None
     try:
@@ -465,7 +485,8 @@ def upload():
             "summary": detection["summary"],
             "raga": raga or None,
             "out_of_bounds": out_of_bounds,
-            "sa_freq": sa_freq,
+            "sa_freq": sa_used,
+            "sa_source": sa_source,
             "expected_swaras": expected_swaras,
         }
     )
@@ -980,7 +1001,7 @@ def upload_lesson():
 
     lesson_name = request.form.get("lesson_name") or f"custom_{uuid.uuid4().hex[:6]}"
     raga = request.form.get("raga") or "unknown"
-    sa_freq = _resolve_sa(request.form.get("sa"))
+    sa_input = (request.form.get("sa") or "").strip()
 
     ensure_dir(EXTRACTED_LESSONS_DIR)
     filename = secure_filename(file.filename)
@@ -994,8 +1015,8 @@ def upload_lesson():
     else:
         audio_path = upload_path
 
-    # Use sa_freq for detection if provided
-    detection = detect_swaras_from_file(audio_path, sa_freq=sa_freq)
+    # Auto-estimate the tonic when not provided
+    detection = detect_swaras_from_file(audio_path, sa_freq=_resolve_sa(sa_input) if sa_input else None)
     swara_summary = detection["summary"] or []
 
     meta = {
@@ -1004,7 +1025,8 @@ def upload_lesson():
         "swaras": swara_summary,
         "source": filename,
         "created_at": datetime.utcnow().isoformat() + "Z",
-        "sa_freq": sa_freq,
+        "sa_freq": detection.get("sa_freq"),
+        "sa_source": detection.get("sa_source"),
     }
 
     lesson_registry[lesson_name] = meta

@@ -14,7 +14,7 @@ from backend.utils import SA_FREQ, SWARA_RATIOS
 
 @pytest.mark.parametrize(
     "swara, ratio",
-    list(SWARA_RATIOS.items()),
+    [(name, ratio) for name, ratio in SWARA_RATIOS.items() if name != "Sa'"],
 )
 def test_freq_to_swara_exact(swara, ratio):
     pitch = SA_FREQ * ratio
@@ -23,6 +23,16 @@ def test_freq_to_swara_exact(swara, ratio):
 
 def test_freq_to_swara_off_sa():
     assert freq_to_swara(SA_FREQ * 1.05, sa_freq=SA_FREQ) == "Sa"
+
+
+def test_freq_to_swara_octave_folding():
+    # Notes outside the base octave map to the correct swara.
+    assert freq_to_swara(SA_FREQ * 2.0, sa_freq=SA_FREQ) == "Sa"
+    assert freq_to_swara(SA_FREQ * 4.0, sa_freq=SA_FREQ) == "Sa"
+    assert freq_to_swara(SA_FREQ * 3.0, sa_freq=SA_FREQ) == "Pa"
+    assert freq_to_swara(SA_FREQ * 4.5, sa_freq=SA_FREQ) == "Ri"
+    assert freq_to_swara(SA_FREQ * 0.5, sa_freq=SA_FREQ) == "Sa"
+    assert freq_to_swara(SA_FREQ * 0.75, sa_freq=SA_FREQ) == "Pa"
 
 
 def test_freq_to_swara_invalid():

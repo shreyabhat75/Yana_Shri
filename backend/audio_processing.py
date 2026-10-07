@@ -56,7 +56,11 @@ def smooth_pitch(pitch_values, window_size=5):
 
 
 def summarize_swaras(swaras, min_run=3):
-    """Condense consecutive swaras into a simplified sequence."""
+    """Condense consecutive swaras into a simplified sequence.
+
+    Only runs of at least ``min_run`` frames survive, so one-frame
+    label flicker never reaches the UI.
+    """
     cleaned = [s for s in swaras if s]
     if not cleaned:
         return []
@@ -68,12 +72,12 @@ def summarize_swaras(swaras, min_run=3):
         if swara == last:
             run += 1
         else:
-            if run >= min_run or not summary or summary[-1] != last:
+            if run >= min_run and (not summary or summary[-1] != last):
                 summary.append(last)
             last = swara
             run = 1
 
-    if run >= min_run or not summary or summary[-1] != last:
+    if run >= min_run and (not summary or summary[-1] != last):
         summary.append(last)
 
     return summary

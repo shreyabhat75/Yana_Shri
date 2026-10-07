@@ -183,6 +183,16 @@ const Analysis = () => {
                   : "--"}
               </p>
             </div>
+            {result?.sa_freq ? (
+              <div className="text-sm text-secondary">
+                Sa = {Math.round(result.sa_freq)} Hz
+                {result.sa_source === "estimated"
+                  ? " (auto-detected from your recording)"
+                  : result.sa_source === "default"
+                  ? " (default - enter your Sa above for accurate labels)"
+                  : ""}
+              </div>
+            ) : null}
             {result?.expected_swaras && (
               <div className="text-sm text-secondary">
                 <p>Expected: {result.expected_swaras.join(" → ")}</p>
