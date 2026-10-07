@@ -183,6 +183,12 @@ const Analysis = () => {
                   : "--"}
               </p>
             </div>
+            {result?.feedback ? (
+              <div className="rounded-2xl border border-subtle bg-card p-3 text-sm">
+                <p className="font-semibold">Feedback</p>
+                <p className="mt-1 text-secondary">{result.feedback}</p>
+              </div>
+            ) : null}
             {result?.sa_freq ? (
               <div className="text-sm text-secondary">
                 Sa = {Math.round(result.sa_freq)} Hz

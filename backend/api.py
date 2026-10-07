@@ -317,8 +317,14 @@ def detect_swaras_from_file(file_path, allowed_swaras=None, sa_freq=None):
             sa_source = "default"
 
     detected = pitch_to_swaras(pitch, sa_freq=used_sa, allowed_swaras=allowed_swaras)
-    detected = smooth_labels(detected)
-    summarized = summarize_swaras(detected, min_run=5)
+    # Short window: preserve genuine held notes; long windows create label
+    # ties that fragment stable plateaus into 1-frame runs.
+    detected = smooth_labels(detected, window=5)
+    voiced = sum(1 for x in detected if x)
+    # Scale the note-run filter with clip length so slow takes condense to
+    # real note counts while fast passages keep every note.
+    min_run = max(5, min(voiced // 50, 15))
+    summarized = summarize_swaras(detected, min_run=min_run)
     return {
         "pitch": pitch,
         "swaras": detected,
@@ -472,6 +478,26 @@ def upload():
                 counter[s] = counter.get(s, 0) + 1
         out_of_bounds = sorted(counter.items(), key=lambda item: item[1], reverse=True)
 
+    if evaluation:
+        feedback_text = evaluation["feedback"]
+        if detection["summary"]:
+            feedback_text = (
+                f"{feedback_text} ({len(detection['summary'])} notes detected: "
+                f"{' '.join(detection['summary'])})"
+            )
+    else:
+        note_seq = " ".join(detection["summary"]) or "none"
+        src_note = {
+            "estimated": "auto-detected",
+            "given": "as entered",
+            "default": "system default",
+        }.get(sa_source, sa_source)
+        feedback_text = (
+            f"Detected {len(detection['summary'])} notes: {note_seq}. "
+            f"Sa = {round(sa_used)} Hz ({src_note}). "
+            "Select a raga to score accuracy and get detailed feedback."
+        )
+
     return jsonify(
         {
             "accuracy": round(evaluation["accuracy"], 2) if evaluation else None,
@@ -482,7 +508,7 @@ def upload():
             },
             "graph_image": graph_data_url,
             "alignment_cost": evaluation["alignment_cost"] if evaluation else None,
-            "feedback": evaluation["feedback"] if evaluation else "Performance captured - select a raga for accuracy scoring.",
+            "feedback": feedback_text,
             "summary": detection["summary"],
             "raga": raga or None,
             "out_of_bounds": out_of_bounds,
