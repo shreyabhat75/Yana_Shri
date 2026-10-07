@@ -19,7 +19,7 @@ def extract_audio(video_path, output_audio_path, overwrite=True):
     with VideoFileClip(video_path) as video:
         if video.audio is None:
             raise ValueError("Video contains no audio track")
-        video.audio.write_audiofile(output_audio_path, verbose=False, logger=None)
+        video.audio.write_audiofile(output_audio_path, logger=None)
 
     return output_audio_path
 
