@@ -45,7 +45,12 @@ const Analysis = () => {
       setLessonMeta(null);
       notify("Analysis complete.");
     } catch (error) {
-      notify("Backend offline");
+      const msg =
+        error?.response?.data?.error ||
+        (error?.code === "ECONNABORTED"
+          ? "Analysis timed out - try a shorter clip."
+          : error?.message || "");
+      notify(msg ? `Upload failed: ${msg}` : "Backend offline");
     } finally {
       setLoading(false);
     }

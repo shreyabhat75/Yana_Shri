@@ -38,8 +38,9 @@ from audio_processing import (
     smooth_pitch,
     save_pitch_plot,
     summarize_swaras,
+    energy_per_frame,
 )
-from swara_detection import pitch_to_swaras, freq_to_swara
+from swara_detection import pitch_to_swaras, freq_to_swara, noise_gate
 from swara_detection import detect_sa
 from evaluation import evaluate_performance
 from realtime import detect_pitch as realtime_detect_pitch
@@ -387,7 +388,12 @@ def upload():
 
     if ext in ALLOWED_VIDEO:
         audio_path = os.path.join(OUTPUT_DIR, "uploaded_audio.wav")
-        extract_audio(upload_path, audio_path)
+        try:
+            extract_audio(upload_path, audio_path)
+        except Exception as exc:
+            return jsonify({"error": f"Could not read video/audio: {exc}"}), 400
+        if not os.path.isfile(audio_path) or os.path.getsize(audio_path) == 0:
+            return jsonify({"error": "No audio track found in the uploaded file."}), 400
     else:
         audio_path = upload_path
 
@@ -408,7 +414,10 @@ def upload():
     if not expected_swaras:
         expected_swaras = LESSONS["lesson1"]
 
-    detection = detect_swaras_from_file(audio_path, allowed_swaras=allowed_swaras, sa_freq=sa_freq)
+    try:
+        detection = detect_swaras_from_file(audio_path, allowed_swaras=allowed_swaras, sa_freq=sa_freq)
+    except Exception as exc:
+        return jsonify({"error": f"Pitch analysis failed: {exc}"}), 400
     detected_swaras = detection["swaras"]
     evaluation = evaluate_performance(detected_swaras, expected_swaras)
 
