@@ -318,7 +318,7 @@ def detect_swaras_from_file(file_path, allowed_swaras=None, sa_freq=None):
 
     detected = pitch_to_swaras(pitch, sa_freq=used_sa, allowed_swaras=allowed_swaras)
     detected = smooth_labels(detected)
-    summarized = summarize_swaras(detected, min_run=3)
+    summarized = summarize_swaras(detected, min_run=5)
     return {
         "pitch": pitch,
         "swaras": detected,
@@ -430,16 +430,17 @@ def upload():
             if arohana:
                 expected_swaras = arohana.split()
 
-    if not expected_swaras:
-        expected_swaras = LESSONS["lesson1"]
-
     try:
         detection = detect_swaras_from_file(audio_path, allowed_swaras=allowed_swaras, sa_freq=sa_freq)
     except Exception as exc:
         app.logger.warning("detect_swaras_from_file failed: %s", exc)
         return jsonify({"error": "Pitch analysis failed on this file. Try a shorter clip with clear violin audio."}), 400
     detected_swaras = detection["swaras"]
-    evaluation = evaluate_performance(detected_swaras, expected_swaras)
+    evaluation = (
+        evaluate_performance(detected_swaras, expected_swaras)
+        if expected_swaras
+        else None
+    )
     sa_used = detection.get("sa_freq") or sa_freq or SA_FREQ
     sa_source = detection.get("sa_source", "given")
 
@@ -473,15 +474,15 @@ def upload():
 
     return jsonify(
         {
-            "accuracy": round(evaluation["accuracy"], 2),
+            "accuracy": round(evaluation["accuracy"], 2) if evaluation else None,
             "notes": swaras_sample,
             "graph": {
                 "type": "pitch",
                 "data": pitch_values,
             },
             "graph_image": graph_data_url,
-            "alignment_cost": evaluation["alignment_cost"],
-            "feedback": evaluation["feedback"],
+            "alignment_cost": evaluation["alignment_cost"] if evaluation else None,
+            "feedback": evaluation["feedback"] if evaluation else "Performance captured - select a raga for accuracy scoring.",
             "summary": detection["summary"],
             "raga": raga or None,
             "out_of_bounds": out_of_bounds,
@@ -1702,4 +1703,4 @@ def save_progress(progress):
 if __name__ == "__main__":
     print("[startup] Pre-warming chat index in background...")
     start_chat_build(force_rebuild=False)
-    app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False)
+    app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False, threaded=True)
