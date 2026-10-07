@@ -391,7 +391,8 @@ def upload():
         try:
             extract_audio(upload_path, audio_path)
         except Exception as exc:
-            return jsonify({"error": f"Could not read video/audio: {exc}"}), 400
+            app.logger.warning("extract_audio failed for %s: %s", filename, exc)
+            return jsonify({"error": "Could not read that file. Please upload a valid video or audio file (MP4, MOV, WAV, MP3)."}), 400
         if not os.path.isfile(audio_path) or os.path.getsize(audio_path) == 0:
             return jsonify({"error": "No audio track found in the uploaded file."}), 400
     else:
@@ -417,7 +418,8 @@ def upload():
     try:
         detection = detect_swaras_from_file(audio_path, allowed_swaras=allowed_swaras, sa_freq=sa_freq)
     except Exception as exc:
-        return jsonify({"error": f"Pitch analysis failed: {exc}"}), 400
+        app.logger.warning("detect_swaras_from_file failed: %s", exc)
+        return jsonify({"error": "Pitch analysis failed on this file. Try a shorter clip with clear violin audio."}), 400
     detected_swaras = detection["swaras"]
     evaluation = evaluate_performance(detected_swaras, expected_swaras)
 
