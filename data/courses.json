@@ -1,6 +1,6 @@
 {
   "course_name": "Carnatic Violin Basics",
-  "description": "A structured, gamified path from first contact with the bow to your first raga. Each chapter unlocks the next: watch the video, pass the quiz, complete the practice. Videos stream directly from data/course_videos/Course.zip — no extraction required.",
+  "description": "A structured, gamified path from first contact with the bow to your first raga. Each chapter unlocks the next: watch the video, pass the quiz, complete the practice. Videos stream directly from data/course_videos/Course.zip \u2014 no extraction required.",
   "pass_threshold": 70,
   "chapters": [
     {
@@ -16,7 +16,12 @@
           "id": "q1",
           "type": "mcq",
           "question": "Which swara is the tonic and serves as the reference for all others?",
-          "options": ["Ri", "Ga", "Sa", "Pa"],
+          "options": [
+            "Ri",
+            "Ga",
+            "Sa",
+            "Pa"
+          ],
           "answer": "Sa"
         },
         {
@@ -29,15 +34,24 @@
           "id": "q3",
           "type": "mcq",
           "question": "On the violin, Sa is most often played on which open string?",
-          "options": ["G string", "D string", "A string", "E string"],
+          "options": [
+            "G string",
+            "D string",
+            "A string",
+            "E string"
+          ],
           "answer": "G string"
         }
       ],
       "practice": {
         "lesson_name": "lesson1",
-        "swaras": ["Sa"],
+        "swaras": [
+          "Sa"
+        ],
         "target_accuracy": 70
-      }
+      },
+      "video_external_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791625267/yanashri_lessons/ks8cstdrqzvjkhztbqmi.mp4",
+      "video_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791625267/yanashri_lessons/ks8cstdrqzvjkhztbqmi.mp4"
     },
     {
       "id": 2,
@@ -52,7 +66,12 @@
           "id": "q1",
           "type": "mcq",
           "question": "What is the solfege name of the swara shown in this clip?",
-          "options": ["Sa", "Ri", "Ga", "Ma"],
+          "options": [
+            "Sa",
+            "Ri",
+            "Ga",
+            "Ma"
+          ],
           "answer": "Ri"
         },
         {
@@ -65,15 +84,24 @@
           "id": "q3",
           "type": "mcq",
           "question": "Ri is also known by which Sanskrit name?",
-          "options": ["Rishabham", "Gandharam", "Madhyamam", "Panchamam"],
+          "options": [
+            "Rishabham",
+            "Gandharam",
+            "Madhyamam",
+            "Panchamam"
+          ],
           "answer": "Rishabham"
         }
       ],
       "practice": {
         "lesson_name": "lesson1",
-        "swaras": ["Ri"],
+        "swaras": [
+          "Ri"
+        ],
         "target_accuracy": 70
-      }
+      },
+      "video_external_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791625424/yanashri_lessons/xjqj24fyaqjxcuhbtgcf.mov",
+      "video_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791625424/yanashri_lessons/xjqj24fyaqjxcuhbtgcf.mov"
     },
     {
       "id": 3,
@@ -88,7 +116,12 @@
           "id": "q1",
           "type": "mcq",
           "question": "Which swara is shown in this clip?",
-          "options": ["Ri", "Ga", "Ma", "Pa"],
+          "options": [
+            "Ri",
+            "Ga",
+            "Ma",
+            "Pa"
+          ],
           "answer": "Ga"
         },
         {
@@ -102,10 +135,22 @@
           "type": "match_swara",
           "question": "Match the swara to its Sanskrit name.",
           "pairs": [
-            ["Sa", "Shadjam"],
-            ["Ga", "Gandharam"],
-            ["Ma", "Madhyamam"],
-            ["Pa", "Panchamam"]
+            [
+              "Sa",
+              "Shadjam"
+            ],
+            [
+              "Ga",
+              "Gandharam"
+            ],
+            [
+              "Ma",
+              "Madhyamam"
+            ],
+            [
+              "Pa",
+              "Panchamam"
+            ]
           ],
           "answer": {
             "Sa": "Shadjam",
@@ -117,9 +162,13 @@
       ],
       "practice": {
         "lesson_name": "lesson1",
-        "swaras": ["Ga"],
+        "swaras": [
+          "Ga"
+        ],
         "target_accuracy": 70
-      }
+      },
+      "video_external_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791625471/yanashri_lessons/ub03zze3rcnbgmouuwcp.mov",
+      "video_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791625471/yanashri_lessons/ub03zze3rcnbgmouuwcp.mov"
     },
     {
       "id": 4,
@@ -134,7 +183,12 @@
           "id": "q1",
           "type": "mcq",
           "question": "Which swara is featured in this clip?",
-          "options": ["Ga", "Ma", "Pa", "Dha"],
+          "options": [
+            "Ga",
+            "Ma",
+            "Pa",
+            "Dha"
+          ],
           "answer": "Ma"
         },
         {
@@ -147,15 +201,24 @@
           "id": "q3",
           "type": "mcq",
           "question": "Which swaras have variants (prathi madhyamam, kakali nishadham etc.)?",
-          "options": ["Only Sa and Pa", "Ri, Ga, Ma, Dha, Ni", "All seven swaras", "Only Ma"],
+          "options": [
+            "Only Sa and Pa",
+            "Ri, Ga, Ma, Dha, Ni",
+            "All seven swaras",
+            "Only Ma"
+          ],
           "answer": "Ri, Ga, Ma, Dha, Ni"
         }
       ],
       "practice": {
         "lesson_name": "lesson1",
-        "swaras": ["Ma"],
+        "swaras": [
+          "Ma"
+        ],
         "target_accuracy": 70
-      }
+      },
+      "video_external_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791625536/yanashri_lessons/wssk1tmf3bpj33ic4rfz.mov",
+      "video_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791625536/yanashri_lessons/wssk1tmf3bpj33ic4rfz.mov"
     },
     {
       "id": 5,
@@ -170,7 +233,12 @@
           "id": "q1",
           "type": "mcq",
           "question": "Pa sits exactly how many steps above Sa in the Carnatic scale?",
-          "options": ["Third", "Fourth", "Fifth", "Sixth"],
+          "options": [
+            "Third",
+            "Fourth",
+            "Fifth",
+            "Sixth"
+          ],
           "answer": "Fifth"
         },
         {
@@ -183,15 +251,24 @@
           "id": "q3",
           "type": "mcq",
           "question": "What is the Sanskrit name for Pa?",
-          "options": ["Panchamam", "Shadjam", "Dhaivatam", "Nishadham"],
+          "options": [
+            "Panchamam",
+            "Shadjam",
+            "Dhaivatam",
+            "Nishadham"
+          ],
           "answer": "Panchamam"
         }
       ],
       "practice": {
         "lesson_name": "lesson1",
-        "swaras": ["Pa"],
+        "swaras": [
+          "Pa"
+        ],
         "target_accuracy": 70
-      }
+      },
+      "video_external_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791625577/yanashri_lessons/msfha0ixpdufh14zb3lg.mov",
+      "video_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791625577/yanashri_lessons/msfha0ixpdufh14zb3lg.mov"
     },
     {
       "id": 6,
@@ -206,7 +283,12 @@
           "id": "q1",
           "type": "mcq",
           "question": "Which swara is featured in this clip?",
-          "options": ["Pa", "Dha", "Ni", "Sa"],
+          "options": [
+            "Pa",
+            "Dha",
+            "Ni",
+            "Sa"
+          ],
           "answer": "Dha"
         },
         {
@@ -219,15 +301,24 @@
           "id": "q3",
           "type": "mcq",
           "question": "Which Western solfege note does Dha most closely match?",
-          "options": ["Sol", "La", "Ti", "Do"],
+          "options": [
+            "Sol",
+            "La",
+            "Ti",
+            "Do"
+          ],
           "answer": "La"
         }
       ],
       "practice": {
         "lesson_name": "lesson1",
-        "swaras": ["Dha"],
+        "swaras": [
+          "Dha"
+        ],
         "target_accuracy": 70
-      }
+      },
+      "video_external_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791625582/yanashri_lessons/s1iqiolgkib36alfpv0b.mov",
+      "video_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791625582/yanashri_lessons/s1iqiolgkib36alfpv0b.mov"
     },
     {
       "id": 7,
@@ -242,7 +333,12 @@
           "id": "q1",
           "type": "mcq",
           "question": "Which swara is shown in this clip?",
-          "options": ["Dha", "Ni", "Sa", "Ri"],
+          "options": [
+            "Dha",
+            "Ni",
+            "Sa",
+            "Ri"
+          ],
           "answer": "Ni"
         },
         {
@@ -255,15 +351,24 @@
           "id": "q3",
           "type": "mcq",
           "question": "How many full steps above Ni is the upper Sa?",
-          "options": ["Half step", "One full step", "Two steps", "Three steps"],
+          "options": [
+            "Half step",
+            "One full step",
+            "Two steps",
+            "Three steps"
+          ],
           "answer": "Half step"
         }
       ],
       "practice": {
         "lesson_name": "lesson1",
-        "swaras": ["Ni"],
+        "swaras": [
+          "Ni"
+        ],
         "target_accuracy": 70
-      }
+      },
+      "video_external_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791625587/yanashri_lessons/dkcrjpppdf9uob2buawf.mov",
+      "video_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791625587/yanashri_lessons/dkcrjpppdf9uob2buawf.mov"
     },
     {
       "id": 8,
@@ -278,7 +383,12 @@
           "id": "q1",
           "type": "mcq",
           "question": "How many swaras are there in one octave of Carnatic music (Sa to Sa)?",
-          "options": ["5", "7", "8", "12"],
+          "options": [
+            "5",
+            "7",
+            "8",
+            "12"
+          ],
           "answer": "7"
         },
         {
@@ -302,9 +412,19 @@
       ],
       "practice": {
         "lesson_name": "lesson1",
-        "swaras": ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni"],
+        "swaras": [
+          "Sa",
+          "Ri",
+          "Ga",
+          "Ma",
+          "Pa",
+          "Dha",
+          "Ni"
+        ],
         "target_accuracy": 70
-      }
+      },
+      "video_external_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791624772/yanashri_lessons/sjrdj49nmag1okmx976m.mov",
+      "video_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791624772/yanashri_lessons/sjrdj49nmag1okmx976m.mov"
     },
     {
       "id": 9,
@@ -318,7 +438,12 @@
           "id": "q1",
           "type": "mcq",
           "question": "How many Sarali varisais are traditionally taught?",
-          "options": ["Five", "Seven", "Twelve", "Fourteen"],
+          "options": [
+            "Five",
+            "Seven",
+            "Twelve",
+            "Fourteen"
+          ],
           "answer": "Seven"
         },
         {
@@ -331,7 +456,12 @@
           "id": "q3",
           "type": "mcq",
           "question": "Which swara pattern is the simplest Sarali varisai?",
-          "options": ["Sa Ri Ga Ma Pa", "Sa Pa Sa Pa", "Sa Sa Pa Pa", "Sa Ni Dha Pa"],
+          "options": [
+            "Sa Ri Ga Ma Pa",
+            "Sa Pa Sa Pa",
+            "Sa Sa Pa Pa",
+            "Sa Ni Dha Pa"
+          ],
           "answer": "Sa Ri Ga Ma Pa"
         },
         {
@@ -349,20 +479,57 @@
       ],
       "practice": {
         "lesson_name": "lesson2",
-        "swaras": ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni"],
+        "swaras": [
+          "Sa",
+          "Ri",
+          "Ga",
+          "Ma",
+          "Pa",
+          "Dha",
+          "Ni"
+        ],
         "target_accuracy": 75
       },
       "sub_videos": [
-        { "title": "Sarali 1", "entry": "MPv/MPv Lesson2 Sarali Varisai/1.mp4" },
-        { "title": "Sarali 2", "entry": "MPv/MPv Lesson2 Sarali Varisai/2.mp4" },
-        { "title": "Sarali 3", "entry": "MPv/MPv Lesson2 Sarali Varisai/3.mp4" },
-        { "title": "Sarali 4", "entry": "MPv/MPv Lesson2 Sarali Varisai/4.mp4" },
-        { "title": "Sarali 5", "entry": "MPv/MPv Lesson2 Sarali Varisai/5.mp4" },
-        { "title": "Sarali 6", "entry": "MPv/MPv Lesson2 Sarali Varisai/6.mp4" },
-        { "title": "Sarali 7", "entry": "MPv/MPv Lesson2 Sarali Varisai/7.mp4" },
-        { "title": "Sarali 8", "entry": "MPv/MPv Lesson2 Sarali Varisai/8.mp4" },
-        { "title": "Sarali 9", "entry": "MPv/MPv Lesson2 Sarali Varisai/9.mp4" }
-      ]
+        {
+          "title": "Sarali 1",
+          "entry": "MPv/MPv Lesson2 Sarali Varisai/1.mp4"
+        },
+        {
+          "title": "Sarali 2",
+          "entry": "MPv/MPv Lesson2 Sarali Varisai/2.mp4"
+        },
+        {
+          "title": "Sarali 3",
+          "entry": "MPv/MPv Lesson2 Sarali Varisai/3.mp4"
+        },
+        {
+          "title": "Sarali 4",
+          "entry": "MPv/MPv Lesson2 Sarali Varisai/4.mp4"
+        },
+        {
+          "title": "Sarali 5",
+          "entry": "MPv/MPv Lesson2 Sarali Varisai/5.mp4"
+        },
+        {
+          "title": "Sarali 6",
+          "entry": "MPv/MPv Lesson2 Sarali Varisai/6.mp4"
+        },
+        {
+          "title": "Sarali 7",
+          "entry": "MPv/MPv Lesson2 Sarali Varisai/7.mp4"
+        },
+        {
+          "title": "Sarali 8",
+          "entry": "MPv/MPv Lesson2 Sarali Varisai/8.mp4"
+        },
+        {
+          "title": "Sarali 9",
+          "entry": "MPv/MPv Lesson2 Sarali Varisai/9.mp4"
+        }
+      ],
+      "video_external_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791625614/yanashri_lessons/usknzsrzsn1dda20d1im.mov",
+      "video_url": "https://res.cloudinary.com/zbwbepal/video/upload/v1791625614/yanashri_lessons/usknzsrzsn1dda20d1im.mov"
     }
   ]
 }
