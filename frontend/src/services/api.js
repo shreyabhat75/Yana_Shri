@@ -35,9 +35,12 @@ const api = axios.create({
 
 api.interceptors.request.use((config) => {
   try {
-    const raw = localStorage.getItem("yana_token");
-    if (raw) {
-      config.headers.Authorization = `Bearer ${raw}`;
+    const isHealthProbe = config.url && (config.url.includes("health") || config.url.includes("status"));
+    if (!isHealthProbe) {
+      const raw = localStorage.getItem("yana_token");
+      if (raw) {
+        config.headers.Authorization = `Bearer ${raw}`;
+      }
     }
   } catch (_) {}
   return config;

@@ -109,29 +109,71 @@ app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024  # 50MB max upload size
 setup_observability(app)
 validate_production_secrets()
 
-# Production-ready CORS
+# Robust Production CORS
 allowed_origins_env = os.getenv("ALLOWED_ORIGINS") or os.getenv("FRONTEND_URL")
+configured_origins = []
 if allowed_origins_env:
-    allowed_origins = [o.strip() for o in allowed_origins_env.split(",") if o.strip()]
-else:
-    allowed_origins = [
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:5000",
-        "http://127.0.0.1:5000",
-        "https://yanashri.vercel.app",
-    ]
+    configured_origins = [o.strip().rstrip("/") for o in allowed_origins_env.split(",") if o.strip()]
 
-if os.getenv("FLASK_ENV") != "production" and os.getenv("ENVIRONMENT") != "production":
-    CORS(app, resources={r"/*": {"origins": "*"}}, supports_credentials=True)
-else:
-    CORS(app, resources={r"/*": {"origins": allowed_origins}}, supports_credentials=True)
+base_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:5000",
+    "http://127.0.0.1:5000",
+    "https://yanashri.vercel.app",
+    "https://yanashri-frontend.onrender.com",
+]
+allowed_origins = list(set(configured_origins + base_origins))
 
+VERCEL_ORIGIN_REGEX = re.compile(r"^https:\/\/([a-zA-Z0-9-]+\.)*vercel\.app$")
+RENDER_ORIGIN_REGEX = re.compile(r"^https:\/\/([a-zA-Z0-9-]+\.)*onrender\.com$")
+
+def is_allowed_origin(origin):
+    if not origin:
+        return False
+    clean = origin.strip().rstrip("/")
+    if clean in allowed_origins:
+        return True
+    if VERCEL_ORIGIN_REGEX.match(clean) or RENDER_ORIGIN_REGEX.match(clean):
+        return True
+    return False
+
+# Primary Flask-CORS setup
+CORS(
+    app,
+    resources={
+        r"/*": {
+            "origins": allowed_origins + [r"^https:\/\/.*\.vercel\.app$"],
+            "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+            "allow_headers": ["Content-Type", "Authorization", "X-Requested-With", "X-Request-ID", "Accept"],
+            "supports_credentials": True,
+        }
+    },
+)
+
+@app.before_request
+def handle_preflight():
+    if request.method == "OPTIONS":
+        origin = request.headers.get("Origin")
+        response = app.make_default_options_response()
+        if origin and is_allowed_origin(origin):
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Access-Control-Allow-Credentials"] = "true"
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS, PATCH"
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Requested-With, X-Request-ID, Accept"
+            response.headers["Access-Control-Max-Age"] = "86400"
+        return response
 
 @app.after_request
 def add_security_headers(response):
+    origin = request.headers.get("Origin")
+    if origin and is_allowed_origin(origin):
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Credentials"] = "true"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS, PATCH"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Requested-With, X-Request-ID, Accept"
     return apply_security_headers(response)
 
 
