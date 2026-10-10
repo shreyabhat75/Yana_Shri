@@ -8,9 +8,25 @@ import {
   cachedProgressResponse,
 } from "./progressCache";
 
-const API_BASE = import.meta.env.VITE_API_URL !== undefined
-  ? import.meta.env.VITE_API_URL
-  : "http://127.0.0.1:5000";
+const getApiBase = () => {
+  const envUrl = import.meta.env.VITE_API_URL;
+  if (envUrl && typeof envUrl === "string" && envUrl.trim() !== "") {
+    return envUrl.trim().replace(/\/+$/, "");
+  }
+  // When testing on mobile devices via local Wi-Fi IP (e.g. http://192.168.x.x:5173)
+  if (typeof window !== "undefined" && window.location?.hostname) {
+    const host = window.location.hostname;
+    if (host !== "localhost" && host !== "127.0.0.1") {
+      const isLanIp = /^(?:192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host);
+      if (isLanIp) {
+        return `${window.location.protocol}//${host}:5000`;
+      }
+    }
+  }
+  return "http://127.0.0.1:5000";
+};
+
+const API_BASE = getApiBase();
 
 const api = axios.create({
   baseURL: API_BASE,

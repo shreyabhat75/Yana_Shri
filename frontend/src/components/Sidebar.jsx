@@ -3,7 +3,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { LayoutDashboard, Radar, Music4, MessageCircle, UploadCloud, Sparkles, BookOpen, ShieldCheck, LogOut } from "lucide-react";
 import { cn } from "../lib/utils";
 
-const links = [
+export const navLinks = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/courses", label: "Courses", icon: BookOpen },
   { to: "/practice", label: "Practice", icon: Music4 },
@@ -14,9 +14,9 @@ const links = [
   { to: "/admin/courses", label: "Admin", icon: ShieldCheck, adminOnly: true },
 ];
 
-const Sidebar = () => {
+const Sidebar = ({ onNavigate }) => {
   const { user, logout, isAdmin } = useAuth();
-  const visibleLinks = links.filter((link) => !link.adminOnly || isAdmin);
+  const visibleLinks = navLinks.filter((link) => !link.adminOnly || isAdmin);
 
   return (
     <aside className="sticky top-0 h-screen hidden lg:flex w-72 flex-col gap-6 border-r border-subtle bg-sidebar p-6 overflow-y-auto z-20">
@@ -36,6 +36,7 @@ const Sidebar = () => {
               key={link.to}
               to={link.to}
               end={link.to === "/"}
+              onClick={onNavigate}
               className={({ isActive }) =>
                 cn(
                   "flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold transition",
