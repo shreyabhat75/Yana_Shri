@@ -7,7 +7,9 @@ import { useToast } from "../components/ToastProvider.jsx";
 import { useNavigate } from "react-router-dom";
 import { GoogleOAuthProvider, GoogleLogin } from "@react-oauth/google";
 
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
+const GOOGLE_CLIENT_ID =
+  import.meta.env.VITE_GOOGLE_CLIENT_ID ||
+  "965720846743-h74389741n1m0v57hi3m29gn2h0mi6b1.apps.googleusercontent.com";
 
 const Login = () => {
   const [email, setEmail] = useState("");
