@@ -169,50 +169,53 @@ def build_prompt(question, context):
     )
 
 
-def generate_gemini_answer(question, context, api_key, model_name="gemini-2.5-flash"):
+def generate_gemini_answer(question, context, api_key, model_name="gemini-1.5-flash"):
     if not api_key:
         return None
 
     prompt = build_prompt(question, clip_text(context))
 
-    url = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{model_name}:generateContent?key={api_key}"
-    )
-    body = {
-        "contents": [
-            {
-                "role": "user",
-                "parts": [{"text": prompt}],
-            }
-        ],
-        "generationConfig": {
-            "temperature": 0.2,
-            "maxOutputTokens": 1024,
-            "topP": 0.9,
-            "topK": 40,
-        },
-    }
+    for model in [model_name, "gemini-1.5-flash", "gemini-2.0-flash", "gemini-1.5-pro"]:
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{model}:generateContent?key={api_key}"
+        )
+        body = {
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [{"text": prompt}],
+                }
+            ],
+            "generationConfig": {
+                "temperature": 0.2,
+                "maxOutputTokens": 1024,
+                "topP": 0.9,
+                "topK": 40,
+            },
+        }
 
-    data = json.dumps(body).encode("utf-8")
-    request = urllib.request.Request(
-        url, data=data, headers={"Content-Type": "application/json"}
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=8) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-            candidates = payload.get("candidates") or []
-            if candidates:
-                parts = candidates[0].get("content", {}).get("parts", [])
-                if parts:
-                    text = parts[0].get("text")
-                    if text:
-                        return text
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")
-        print(f"[gemini] HTTP {exc.code} on {model_name}: {detail[:200]}")
-    except Exception as exc:
-        print(f"[gemini] error on {model_name}: {exc}")
+        data = json.dumps(body).encode("utf-8")
+        request = urllib.request.Request(
+            url, data=data, headers={"Content-Type": "application/json"}
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+                candidates = payload.get("candidates") or []
+                if candidates:
+                    parts = candidates[0].get("content", {}).get("parts", [])
+                    if parts:
+                        text = parts[0].get("text")
+                        if text:
+                            return text
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            print(f"[gemini] HTTP {exc.code} on {model}: {detail[:200]}")
+            continue
+        except Exception as exc:
+            print(f"[gemini] error on {model}: {exc}")
+            continue
 
     return None
 
