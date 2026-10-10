@@ -593,12 +593,14 @@ def video_mimetype(filename):
 
 def chapter_video_url(chapter):
     """Return the URL the frontend should put in <video src=...> for this chapter.
-
-    Prefers the zip-backed route when ``video_zip_entry`` is set; falls back to
-    the local-filesystem route for legacy ``video`` entries.
+    Prefers external cloud storage URLs (Cloudinary/YouTube/S3), then zip-backed route,
+    then local filesystem route.
     """
     if not isinstance(chapter, dict):
         return None
+    ext_url = chapter.get("video_external_url") or chapter.get("video_url")
+    if ext_url and (str(ext_url).startswith("http://") or str(ext_url).startswith("https://")):
+        return ext_url
     zip_entry = chapter.get("video_zip_entry")
     if zip_entry:
         try:

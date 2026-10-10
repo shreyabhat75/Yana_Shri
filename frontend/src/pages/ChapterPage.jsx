@@ -100,7 +100,19 @@ const ChapterPage = () => {
   const subVideos = chapter?.sub_videos || [];
   const rawApiBase = import.meta.env.VITE_API_URL !== undefined ? import.meta.env.VITE_API_URL : "http://127.0.0.1:5000";
   const API_BASE = rawApiBase ? rawApiBase.replace(/\/+$/, "") : "";
-  const fullVideoSrc = videoUrl ? `${API_BASE}${videoUrl}` : null;
+  const fullVideoSrc = videoUrl
+    ? (videoUrl.startsWith("http://") || videoUrl.startsWith("https://")
+        ? videoUrl
+        : `${API_BASE}${videoUrl}`)
+    : null;
+
+  const getYouTubeEmbedUrl = (url) => {
+    if (!url) return null;
+    const match = url.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=))([\w-]{11})/);
+    return match ? `https://www.youtube-nocookie.com/embed/${match[1]}?rel=0&modestbranding=1` : null;
+  };
+  const youTubeEmbedUrl = getYouTubeEmbedUrl(fullVideoSrc);
+
   const subVideoSrc = (entry) =>
     `${API_BASE}/uploads/zip-video-entry?entry=${encodeURIComponent(entry)}`;
 
@@ -380,7 +392,17 @@ const ChapterPage = () => {
             status={state.video_completed ? "completed" : "active"}
             locked={false}
           />
-          {fullVideoSrc ? (
+          {youTubeEmbedUrl ? (
+            <div className="overflow-hidden rounded-2xl border border-subtle bg-black aspect-video w-full">
+              <iframe
+                src={youTubeEmbedUrl}
+                title={chapter?.title || "Lesson Video"}
+                className="h-full w-full"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
+          ) : fullVideoSrc ? (
             <div className="overflow-hidden rounded-2xl border border-subtle bg-black relative">
               <video
                 ref={videoRef}
