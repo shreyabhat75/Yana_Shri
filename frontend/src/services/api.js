@@ -431,9 +431,18 @@ export const getReferenceToneUrl = (swara, sa = 220) => {
 };
 
 export const checkHealth = async () => {
-  console.log("GET /health");
-  const response = await api.get("/health");
-  return response.data;
+  try {
+    const response = await api.get("/api/health");
+    return response.data;
+  } catch (err) {
+    try {
+      const response = await api.get("/status");
+      return response.data;
+    } catch (_) {
+      const response = await api.get("/health");
+      return response.data;
+    }
+  }
 };
 
 export const uploadLesson = async (file, payload) => {

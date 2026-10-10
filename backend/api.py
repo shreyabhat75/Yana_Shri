@@ -1490,6 +1490,7 @@ def auth_me():
 
 @app.route("/health", methods=["GET"])
 @app.route("/api/health", methods=["GET"])
+@app.route("/status", methods=["GET"])
 def health():
     is_healthy, subsystems = check_subsystem_health()
     payload = {
