@@ -1,11 +1,38 @@
 import sqlite3
 import os
+import shutil
 import json
 import uuid
 from datetime import datetime, timezone
-from utils import OUTPUT_DIR, ensure_dir
+from utils import OUTPUT_DIR, DATA_DIR, ensure_dir
 
 DB_PATH = os.path.join(OUTPUT_DIR, "yana.db")
+SEED_DB_PATH = os.path.join(DATA_DIR, "seed_yana.db")
+
+
+def ensure_seeded_db():
+    ensure_dir(OUTPUT_DIR)
+    needs_seed = False
+    if not os.path.exists(DB_PATH) or os.path.getsize(DB_PATH) == 0:
+        needs_seed = True
+    else:
+        try:
+            temp_conn = sqlite3.connect(DB_PATH, timeout=5.0)
+            cur = temp_conn.cursor()
+            cur.execute("SELECT count(*) FROM users")
+            user_count = cur.fetchone()[0]
+            temp_conn.close()
+            if user_count == 0:
+                needs_seed = True
+        except Exception:
+            needs_seed = True
+
+    if needs_seed and os.path.isfile(SEED_DB_PATH):
+        try:
+            shutil.copyfile(SEED_DB_PATH, DB_PATH)
+            print(f"[db] Successfully restored seed database from {SEED_DB_PATH}")
+        except Exception as e:
+            print(f"[db] Warning: could not restore seed database: {e}")
 
 
 def _now_iso():
@@ -13,7 +40,7 @@ def _now_iso():
 
 
 def get_conn(timeout=15.0):
-    ensure_dir(OUTPUT_DIR)
+    ensure_seeded_db()
     conn = sqlite3.connect(DB_PATH, timeout=timeout)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
