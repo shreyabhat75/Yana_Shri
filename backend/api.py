@@ -161,7 +161,10 @@ lesson_registry = {}
 JWT_SECRET = os.getenv("JWT_SECRET", "yana-shri-dev-secret-change-in-prod")
 JWT_ALGO = "HS256"
 JWT_EXPIRY_HOURS = 24
-GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_ID = os.getenv(
+    "GOOGLE_CLIENT_ID",
+    "965720846743-h74389741n1m0v57hi3m29gn2h0mi6b1.apps.googleusercontent.com",
+)
 
 
 def make_token(username):
