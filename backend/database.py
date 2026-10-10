@@ -164,6 +164,53 @@ def init_db():
     except Exception:
         pass
 
+    # Ensure default course has latest external Cloudinary video URLs from courses.json
+    try:
+        courses_file = os.path.join(DATA_DIR, "courses.json")
+        if os.path.isfile(courses_file):
+            with open(courses_file, "r", encoding="utf-8") as f:
+                c_json = json.load(f)
+            row = conn.execute("SELECT data FROM courses WHERE id = 'default'").fetchone()
+            if not row:
+                conn.execute(
+                    "INSERT INTO courses (id, course_name, description, pass_threshold, data, updated_at) VALUES ('default', ?, ?, ?, ?, ?)",
+                    (
+                        c_json.get("course_name", "Carnatic Violin Basics"),
+                        c_json.get("description", ""),
+                        c_json.get("pass_threshold", 70),
+                        json.dumps(c_json),
+                        _now_iso(),
+                    ),
+                )
+                conn.commit()
+            else:
+                existing = json.loads(row[0]) if row[0] else {}
+                existing_chapters = existing.get("chapters", [])
+                st_chapters = {
+                    int(c["id"]): c
+                    for c in c_json.get("chapters", [])
+                    if isinstance(c, dict) and "id" in c
+                }
+                updated = False
+                for ch in existing_chapters:
+                    cid = int(ch.get("id", -1))
+                    if cid in st_chapters:
+                        st_url = st_chapters[cid].get("video_external_url") or st_chapters[cid].get("video_url")
+                        if st_url and (str(st_url).startswith("http://") or str(st_url).startswith("https://")):
+                            if ch.get("video_external_url") != st_url or ch.get("video_url") != st_url:
+                                ch["video_external_url"] = st_url
+                                ch["video_url"] = st_url
+                                updated = True
+                if updated:
+                    existing["chapters"] = existing_chapters
+                    conn.execute(
+                        "UPDATE courses SET data = ?, updated_at = ? WHERE id = 'default'",
+                        (json.dumps(existing), _now_iso()),
+                    )
+                    conn.commit()
+    except Exception:
+        pass
+
     conn.close()
 
 

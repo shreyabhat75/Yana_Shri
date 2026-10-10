@@ -8,7 +8,7 @@ import threading
 import zipfile
 from datetime import datetime, timedelta, timezone
 from functools import wraps
-from flask import Flask, jsonify, request, Response
+from flask import Flask, jsonify, request, Response, send_from_directory, redirect
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -2069,6 +2069,8 @@ def list_courses():
             "summary": chapter.get("summary", ""),
             "video": chapter.get("video"),
             "video_duration_seconds": chapter.get("video_duration_seconds"),
+            "video_url": courses_module.chapter_video_url(chapter),
+            "video_external_url": chapter.get("video_external_url"),
             "quiz_count": len(chapter.get("quiz") or []),
             "practice_swaras": (chapter.get("practice") or {}).get("swaras", []),
         })
@@ -2097,6 +2099,9 @@ def get_course(chapter_id):
     state = courses_module.chapter_state(user_p, chapter_id)
 
     chapter_payload = dict(chapter)
+    chapter_payload["video_url"] = courses_module.chapter_video_url(chapter)
+    if chapter.get("video_external_url"):
+        chapter_payload["video_external_url"] = chapter.get("video_external_url")
     if chapter_payload.get("quiz"):
         chapter_payload["quiz"] = [
             {k: v for k, v in q.items() if k != "answer"}
@@ -2292,6 +2297,13 @@ def serve_zip_video_entry():
 # Stream a single course video directly out of the Course.zip archive.
 @app.route("/uploads/zip-video/<int:chapter_id>", methods=["GET"])
 def serve_zip_video(chapter_id):
+    course = courses_module.load_courses()
+    chapter = courses_module.find_chapter(course, chapter_id)
+    if chapter:
+        ext_url = chapter.get("video_external_url") or chapter.get("video_url")
+        if ext_url and (str(ext_url).startswith("http://") or str(ext_url).startswith("https://")):
+            return redirect(ext_url, code=302)
+
     # If Course.zip is not present (e.g. cloud hosting like Render), stream tracked sample chapter videos
     if not os.path.isfile(courses_module.COURSE_VIDEOS_ZIP):
         sample_candidates = [

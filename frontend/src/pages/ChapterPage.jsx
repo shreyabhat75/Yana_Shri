@@ -54,6 +54,19 @@ const StepHeader = ({ icon: Icon, title, status, locked }) => (
   </div>
 );
 
+// Cloudinary lesson streaming URLs for standard course chapters
+const LESSON_VIDEO_FALLBACKS = {
+  1: "https://res.cloudinary.com/zbwbepal/video/upload/v1791625267/yanashri_lessons/ks8cstdrqzvjkhztbqmi.mp4",
+  2: "https://res.cloudinary.com/zbwbepal/video/upload/v1791625424/yanashri_lessons/xjqj24fyaqjxcuhbtgcf.mov",
+  3: "https://res.cloudinary.com/zbwbepal/video/upload/v1791625471/yanashri_lessons/ub03zze3rcnbgmouuwcp.mov",
+  4: "https://res.cloudinary.com/zbwbepal/video/upload/v1791625536/yanashri_lessons/wssk1tmf3bpj33ic4rfz.mov",
+  5: "https://res.cloudinary.com/zbwbepal/video/upload/v1791625577/yanashri_lessons/msfha0ixpdufh14zb3lg.mov",
+  6: "https://res.cloudinary.com/zbwbepal/video/upload/v1791625582/yanashri_lessons/s1iqiolgkib36alfpv0b.mov",
+  7: "https://res.cloudinary.com/zbwbepal/video/upload/v1791625587/yanashri_lessons/dkcrjpppdf9uob2buawf.mov",
+  8: "https://res.cloudinary.com/zbwbepal/video/upload/v1791624772/yanashri_lessons/sjrdj49nmag1okmx976m.mov",
+  9: "https://res.cloudinary.com/zbwbepal/video/upload/v1791625614/yanashri_lessons/usknzsrzsn1dda20d1im.mov",
+};
+
 const ChapterPage = () => {
   const { chapterId } = useParams();
   const navigate = useNavigate();
@@ -96,7 +109,14 @@ const ChapterPage = () => {
   const swaras = practice.swaras || [];
   const passThreshold = 70;
 
-  const videoUrl = data?.video_url;
+  const rawVideoUrl = data?.video_url || chapter?.video_external_url || chapter?.video_url;
+  const fallbackUrl = LESSON_VIDEO_FALLBACKS[Number(chapterId)];
+  // Prefer direct cloud streaming URL whenever available over local fallback sample videos
+  const videoUrl =
+    rawVideoUrl && (rawVideoUrl.startsWith("http://") || rawVideoUrl.startsWith("https://"))
+      ? rawVideoUrl
+      : fallbackUrl || rawVideoUrl;
+
   const subVideos = chapter?.sub_videos || [];
   const rawApiBase = import.meta.env.VITE_API_URL !== undefined ? import.meta.env.VITE_API_URL : "http://127.0.0.1:5000";
   const API_BASE = rawApiBase ? rawApiBase.replace(/\/+$/, "") : "";

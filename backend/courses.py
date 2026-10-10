@@ -57,17 +57,54 @@ def _now_iso():
 
 
 def load_courses():
-    """Return the full course object, querying DB first or seeding from courses.json."""
+    """Return the full course object, querying DB first or seeding from courses.json.
+    Always synchronizes Cloudinary/external video URLs and new chapters from courses.json
+    so stale database records never fall back to synthetic sample videos.
+    """
+    static_data = read_json(COURSES_PATH, None) or copy.deepcopy(DEFAULT_COURSE)
+    static_chapters = {
+        int(c.get("id")): c
+        for c in static_data.get("chapters", [])
+        if isinstance(c, dict) and c.get("id") is not None
+    }
+
     data = db_get_course("default")
+    need_db_sync = False
+
     if not data or not isinstance(data, dict):
-        data = read_json(COURSES_PATH, None)
-        if data and isinstance(data, dict):
-            try:
-                db_save_course("default", data)
-            except Exception:
-                pass
-    if not data or not isinstance(data, dict):
-        return copy.deepcopy(DEFAULT_COURSE)
+        data = copy.deepcopy(static_data)
+        need_db_sync = True
+    else:
+        # DB row exists: verify and sync external video URLs from courses.json
+        db_chapters = data.get("chapters") or []
+        db_chapter_ids = set()
+
+        for chapter in db_chapters:
+            if not isinstance(chapter, dict) or chapter.get("id") is None:
+                continue
+            cid = int(chapter.get("id"))
+            db_chapter_ids.add(cid)
+            if cid in static_chapters:
+                st = static_chapters[cid]
+                st_ext = st.get("video_external_url") or st.get("video_url")
+                # If static courses.json defines a real external/cloud video URL, ensure DB has it
+                if st_ext and (str(st_ext).startswith("http://") or str(st_ext).startswith("https://")):
+                    if chapter.get("video_external_url") != st_ext or chapter.get("video_url") != st_ext:
+                        chapter["video_external_url"] = st_ext
+                        chapter["video_url"] = st_ext
+                        need_db_sync = True
+                for field in ("video_duration_seconds", "lesson_group", "swara"):
+                    if field in st and field not in chapter:
+                        chapter[field] = st[field]
+                        need_db_sync = True
+
+        # If static data has newer chapters not present in DB, add them
+        for cid, st_ch in static_chapters.items():
+            if cid not in db_chapter_ids:
+                db_chapters.append(copy.deepcopy(st_ch))
+                need_db_sync = True
+
+        data["chapters"] = db_chapters
 
     chapters = data.get("chapters") or []
     quizzes = load_quizzes()
@@ -87,6 +124,13 @@ def load_courses():
     )
     if "pass_threshold" not in data:
         data["pass_threshold"] = 70
+
+    if need_db_sync:
+        try:
+            db_save_course("default", data)
+        except Exception:
+            pass
+
     return data
 
 
