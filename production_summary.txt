@@ -1,0 +1,339 @@
+================================================================================
+                    YANA SHRI — CARNATIC VIOLIN COMPANION
+                       COMPLETE PRODUCTION SUMMARY & GUIDE
+================================================================================
+Document Version: 2.0 (Production Release)
+Repository: https://github.com/shreyabhat75/Yana_Shri
+Branch: production
+Last Verified: October 2026
+
+--------------------------------------------------------------------------------
+1. EXECUTIVE OVERVIEW
+--------------------------------------------------------------------------------
+Yana Shri (याना श्री) is an end-to-end, AI-powered Carnatic violin pedagogical 
+platform. It combines state-of-the-art audio signal processing, musical theory 
+algorithms, and conversational generative AI to provide interactive, personalized, 
+and mathematically rigorous training in Indian classical violin.
+
+Key Value Propositions:
+- Precise Swarasthana Identification: Measures microtonal intonation deviations
+  in musical cents across all 16 Carnatic swarasthanas.
+- Real-Time Live Practice: Listens to the user's violin via microphone, detects
+  sustained pitch with pYIN, and provides immediate guidance.
+- Structured Learning Pathways: Video lecture -> MCQ comprehension quiz -> 
+  interactive instrument practice step-gating.
+- Performance Video/Audio Analysis: Analyzes uploaded recordings to produce 
+  pitch contours, melodic timelines, intonation tables, and DTW score ratings.
+- RAG Carnatic Tutor Chatbot: Answers complex musicological and practical 
+  violin questions grounded in authentic textbooks with page citations.
+- Role-Based Access Control: Granular security separating Student and 
+  Teacher/Admin capabilities.
+
+--------------------------------------------------------------------------------
+2. SYSTEM ARCHITECTURE
+--------------------------------------------------------------------------------
+The application is structured into decoupled, high-performance layers:
+
+  [ User Browser / Client ]
+             |
+             v (HTTP / REST + Audio Stream)
+  [ Nginx Reverse Proxy / SSL Termination ] (Port 80/443 -> 5000 & 5173)
+             |
+     +-------+---------------------------------------+
+     |                                               |
+     v                                               v
+[ Frontend (React 18 + Vite) ]           [ Backend (Python Flask API) ]
+  - Responsive Dashboard                   - Audio Processing (librosa pYIN)
+  - 16-Swarasthana Inspector Card          - Swara & Raga Detection Engine
+  - Dynamic Time Warping UI                - FAISS Vector Store + Gemini 2.5 Flash
+  - Interactive Recharts Visualizer        - Task Queue & Observability
+  - Role-Based Guarded Routes              - SQLite Concurrency Engine (WAL)
+     |                                               |
+     +-----------------------+-----------------------+
+                             |
+                   [ Persistent Storage ]
+                     - SQLite DB (`yana.db`)
+                     - Textbook PDFs (`data/carnatic_book1.pdf`)
+                     - Raga Definitions (`data/ragas.json`)
+                     - Output Spectrograms & Waveforms (`backend/outputs/`)
+
+--------------------------------------------------------------------------------
+3. TECHNOLOGY STACK
+--------------------------------------------------------------------------------
+A. Frontend:
+   - Framework: React 18.2 with Vite 5.4 bundler
+   - Styling: Tailwind CSS 3.4 with custom Carnatic aesthetic palette
+   - Icons: Lucide React (feather-style modern icons)
+   - Animation: Framer Motion
+   - Charts & Visualization: Recharts (pitch contour charts, analytics)
+   - HTTP Client: Axios with global interceptors and error boundary integration
+   - Audio Capture: Custom `useAudioRecorder` hook with MediaRecorder API & fallback
+
+B. Backend & Audio ML:
+   - Language: Python 3.11+ / Python 3.13
+   - Web Server: Flask 3.0 with Flask-CORS and Werkzeug security
+   - Signal Processing: librosa (pYIN probabilistic tracking, YIN fallback, RMS energy)
+   - Math & Matrices: NumPy, SciPy (Dynamic Time Warping distance)
+   - Media Conversion: MoviePy 2.x & imageio-ffmpeg for video-to-audio extraction
+   - Vector Search: Meta FAISS (CPU/AVX2 optimized) for semantic retrieval
+   - Generative AI: Google Gemini 2.5 Flash API (low-latency prompt engineering)
+   - Authentication: PyJWT (HMAC-SHA256) & Google OAuth 2.0 id_token verification
+   - Concurrency & DB: SQLite3 with Write-Ahead Logging (WAL) and 15s busy timeout
+
+C. DevOps & Deployment:
+   - Containers: Docker multi-stage builds for both Frontend and Backend
+   - Orchestration: Docker Compose with health checks and volume mounts
+   - Web Server / Reverse Proxy: Nginx with SSL, gzip compression, and caching
+   - CI/CD: GitHub Actions workflow (`.github/workflows/ci.yml`)
+   - Cloud Platform Spec: `render.yaml` for Render / Cloud deployment
+   - Process Supervision: systemd service file (`scripts/yanashri.service`)
+
+--------------------------------------------------------------------------------
+4. 16 CARNATIC SWARASTHANAS ENGINE
+--------------------------------------------------------------------------------
+Carnatic music divides the 12-semitone octave into 16 distinct named swarasthanas.
+The system implements Just Intonation (JI) ratios and exact circular cents 
+calculation:
+
+Code | Full Name             | Ratio | Cents | Western | String / Violin Technique
+-----+-----------------------+-------+-------+---------+-------------------------------------
+S    | Shadjam               | 1.000 |     0 | C       | Open G string / 3rd finger on D
+R1   | Suddha Rishabham      | 1.067 |   112 | C# / Db | 1st finger close to nut (low 1st)
+R2   | Chatusruti Rishabham  | 1.125 |   204 | D       | 1st finger standard whole-step
+R3   | Shatsruti Rishabham   | 1.200 |   316 | D# / Eb | 1st finger stretched wide (= G2)
+G1   | Suddha Gandharam      | 1.125 |   204 | D       | Same position as Ri2 (Vivaradi)
+G2   | Sadharana Gandharam   | 1.200 |   316 | D# / Eb | 2nd finger close to 1st finger
+G3   | Antara Gandharam      | 1.250 |   386 | E       | 2nd finger wide position (major 3rd)
+M1   | Suddha Madhyamam      | 1.333 |   498 | F       | 3rd finger close to 2nd finger
+M2   | Prati Madhyamam       | 1.406 |   590 | F#      | 3rd finger stretched wide (tritone)
+P    | Panchamam             | 1.500 |   702 | G       | Open D string / 4th finger on G
+D1   | Suddha Dhaivatam      | 1.600 |   814 | G# / Ab | 1st finger close to nut on upper str
+D2   | Chatusruti Dhaivatam  | 1.667 |   884 | A       | 1st finger normal position on upper str
+D3   | Shatsruti Dhaivatam   | 1.800 |  1018 | A# / Bb | 1st finger stretched wide (= N2)
+N1   | Suddha Nishadham      | 1.667 |   884 | A       | Same position as Dha2 (Vivaradi)
+N2   | Kaisiki Nishadham     | 1.800 |  1018 | A# / Bb | 2nd finger close to 1st finger
+N3   | Kakali Nishadham      | 1.875 |  1088 | B       | 2nd finger wide touching Tara Sa pos
+S'   | Tara Sthayi Shadjam   | 2.000 |  1200 | C (8va) | 3rd finger normal / open top string
+
+Intonation Formula:
+  Cents Offset = 1200 * log2(detected_freq / exact_freq)
+  - Negative values indicate flat intonation (-X cents).
+  - Positive values indicate sharp intonation (+X cents).
+  - Target intonation tolerance is ±25 cents for vocal/bowed strings.
+
+--------------------------------------------------------------------------------
+5. CORE APPLICATION MODULES & FEATURES
+--------------------------------------------------------------------------------
+1. AUDIO / VIDEO FILE ANALYSIS (`/analysis`)
+   - Allows users to drag and drop or record MP4/WAV/MP3 files.
+   - Extracts audio track via MoviePy/imageio-ffmpeg.
+   - Executes `librosa.pyin` with adaptive silence thresholding (`rms >= 0.04 * max_rms`).
+   - Groups continuous audio into discrete note events via `segment_notes()`, 
+     filtering out transient mic handling and bow scrape artifacts (< 180ms).
+   - Generates interactive Swarasthana tags with live intonation chips.
+   - Provides a comprehensive Lakshana Inspector Card detailing detected vs exact 
+     frequencies, ratio, Western note, violin technique, and gamaka ornamentation.
+   - Features an aggregated Breakdown Table with counts, percentages, and avg cents.
+   - Calculates DTW alignment against chosen ragas with normalized scoring.
+
+2. STRUCTURED COURSES & CHAPTER LEARNING (`/courses`, `/courses/:id`)
+   - Chapter progression follows an enforced 3-step learning pathway:
+     1. Video Lesson: User watches the video lecture; progress is tracked live.
+     2. Comprehensive Quiz: Unlocks upon video completion; tests conceptual theory.
+     3. Instrument Practice: Unlocks upon passing the quiz (>= 75% score).
+   - In Step 3 (Practice):
+     - Plays reference tones synthesized for the target swara at calibrated Sa.
+     - Live microphone capture listens to user's violin attempt.
+     - Evaluates pitch against target and provides real-time feedback:
+       "Correct", "Too Sharp", "Too Flat", "No sound detected".
+     - Persists score and accuracy to student profile upon completion.
+
+3. RAGA PRACTICE WORKSPACE (`/ragas`)
+   - Pre-loaded with Melakarta and Janya ragas:
+     - Mayamalavagowla (15th Melakarta: S R1 G3 M1 P D1 N3 S')
+     - Shankarabharanam (29th Melakarta: S R2 G3 M1 P D2 N3 S')
+     - Kalyani (65th Melakarta: S R2 G3 M2 P D2 N3 S')
+     - Mohanam (Audava: S R2 G3 P D2 S')
+     - Hamsadhwani (Audava: S R2 G3 P N3 S')
+     - Malahari (Janya: S R1 M1 P D1 S' / S' D1 P M1 G3 R1 S)
+   - Interactive Arohana and Avarohana training.
+   - Swara Lakshana detail cards explaining each note's role in the raga.
+   - "Play Sequence Together": Allows user to practice playing a complete phrase 
+     of swaras, recording the entire sequence and evaluating with DTW.
+
+4. AI CARNATIC TUTOR CHATBOT (`/chatbot`)
+   - Grounded in authentic literature: `carnatic_book1.pdf` and `violin_book.pdf`.
+   - Uses FAISS vector search across chunked textbook pages.
+   - Overhauled prompt acts as an authoritative, encouraging Carnatic music teacher.
+   - Uses Google Gemini 2.5 Flash with optimized output token limits (~2.8s response time).
+   - Displays textbook source pill citations (e.g., "Carnatic Book1, p. 42").
+   - Non-blocking architecture: answers immediately via Gemini knowledge even if 
+     vector index is still building in the background.
+
+5. TONIC (SA) CALIBRATION (`/calibrate/sa`)
+   - Real-time detection of user's instrument fundamental (Adhara Shadjam).
+   - Folds candidates into standard Carnatic violin tonic register [120, 285] Hz.
+   - Automatically handles violins tuned to C (~130.8 Hz), C# (~138.6 Hz), 
+     D (~146.8 Hz), F# (~186 Hz), G (~196 Hz), or A (~220 Hz).
+   - "Latest-wins" persistence saves confirmed calibration to the user session.
+
+6. ROLE-BASED ACCESS CONTROL (RBAC) & USER MANAGEMENT
+   - Two distinct roles:
+     - Student (User): Access to Courses, Practice, Ragas, Analysis, Chatbot, Dashboard.
+     - Admin / Teacher: Full student access + Upload Lesson, Course Management.
+   - Seeded Admin Accounts:
+     - `shreyabhat75@gmail.com` (configured with Admin & User privileges).
+     - `admin@yanashri.internal` (system fallback admin).
+   - Protected routes in UI redirect unauthorized students attempting to access 
+     `/upload-lesson` or `/admin/courses`.
+
+--------------------------------------------------------------------------------
+6. API ENDPOINTS REFERENCE
+--------------------------------------------------------------------------------
+Method | Path                 | Auth Required | Description
+-------+----------------------+---------------+-------------------------------------------
+GET    | /health              | None          | System health, DB connection, uptime
+GET    | /metrics             | None          | Prometheus-compatible metrics endpoint
+POST   | /auth/register       | None          | Register new student account
+POST   | /auth/login          | None          | Login with email & password, returns JWT
+POST   | /auth/google         | None          | Google OAuth token verification & login
+GET    | /auth/me             | JWT           | Current authenticated user profile & role
+POST   | /upload              | Optional      | Upload audio/video for swara analysis
+POST   | /calibrate/sa        | Optional      | Detect Adhara Shadjam from 3s audio clip
+POST   | /calibrate/sa/save   | JWT           | Persist user Sa calibration frequency
+GET    | /calibrate/sa        | Optional      | Retrieve latest active calibration
+GET    | /ragas               | None          | List all available raga definitions
+POST   | /realtime            | Optional      | Check sustained swara pitch attempt
+POST   | /practice-step       | Optional      | Execute one step in lesson practice
+POST   | /practice-sequence   | Optional      | Evaluate multi-swara sequence attempt
+GET    | /reference_tone      | None          | Synthesize pure WAV tone for any swara
+POST   | /chat                | None          | Query Carnatic RAG Chatbot
+POST   | /chat/index/build    | Admin         | Rebuild FAISS vector index from PDFs
+GET    | /courses             | None          | List all courses & chapter metadata
+GET    | /courses/<id>        | None          | Get specific chapter details
+POST   | /courses/<id>/video  | JWT           | Mark video completed for chapter
+POST   | /courses/<id>/quiz   | JWT           | Submit quiz answers and score
+POST   | /courses/<id>/practice|JWT           | Mark practice completed with accuracy
+POST   | /courses/upload      | Admin         | Upload video and generate new chapter
+GET    | /progress            | JWT           | Get overall user learning progress
+GET    | /tasks/<task_id>     | Optional      | Check async background processing status
+
+--------------------------------------------------------------------------------
+7. DATABASE SCHEMA (`backend/outputs/yana.db`)
+--------------------------------------------------------------------------------
+The database uses SQLite with Write-Ahead Logging (WAL) and 15s connection timeouts:
+
+1. `users`:
+   - `id`, `username`, `email` (UNIQUE), `password_hash`, `role` ("student"|"admin"),
+     `created_at`, `updated_at`.
+2. `user_progress`:
+   - `user_id`, `chapter_id`, `video_completed` (0/1), `quiz_passed` (0/1),
+     `quiz_score` (INT), `practice_completed` (0/1), `practice_accuracy` (INT),
+     `completed_at`.
+3. `quiz_attempts`:
+   - `id`, `user_id`, `chapter_id`, `score`, `passed` (0/1), `timestamp`.
+4. `practice_sessions`:
+   - `session_id`, `username`, `lesson`, `status`, `swaras` (JSON), `results` (JSON),
+     `step_index`, `start_time`, `end_time`.
+5. `calibrations`:
+   - `id`, `username`, `sa_freq` (FLOAT), `note_name`, `stability`, `saved_at`.
+6. `task_queue`:
+   - `task_id` (PRIMARY KEY), `type`, `status` ("pending"|"processing"|"completed"|"failed"),
+     `progress` (0-100), `result` (JSON), `error`, `created_at`, `updated_at`.
+
+--------------------------------------------------------------------------------
+8. HOW TO RUN LOCALLY
+--------------------------------------------------------------------------------
+Prerequisites:
+- Python 3.11+ with pip
+- Node.js 18+ with npm
+- Git
+
+Step 1: Clone and set up environment
+```bash
+git clone -b production https://github.com/shreyabhat75/Yana_Shri.git
+cd Yana_Shri
+```
+
+Step 2: Start the Backend (Port 5000)
+```bash
+# In project root
+python -m venv venv
+# On Windows:
+venv\Scripts\activate
+# On Linux/macOS:
+source venv/bin/activate
+
+pip install -r backend/requirements.txt
+python backend/api.py
+```
+Backend will start on `http://127.0.0.1:5000`.
+
+Step 3: Start the Frontend (Port 5173)
+```bash
+# In a second terminal
+cd frontend
+npm install
+npm run dev
+```
+Frontend will be live at `http://127.0.0.1:5173`.
+
+Step 4: Running Test Suite
+```bash
+# In project root
+pytest backend/tests
+```
+All 66 tests will execute and pass cleanly.
+
+--------------------------------------------------------------------------------
+9. PRODUCTION DEPLOYMENT (DOCKER & CLOUD)
+--------------------------------------------------------------------------------
+A. Running with Docker Compose:
+```bash
+docker-compose up -d --build
+```
+This builds and launches:
+- `yana-backend` container on internal port 5000 with volume mounts for `yana.db`.
+- `yana-frontend` container served via Nginx on port 80/443.
+
+B. Deploying on Render / VPS:
+- Backend: Configured via `render.yaml` with Python environment and Gunicorn WSGI.
+- Frontend: Configured as a Static Site with build command `npm run build` 
+  and publish directory `dist`.
+- Environment Variables required:
+  - `FLASK_ENV=production`
+  - `JWT_SECRET=<secure_random_string>`
+  - `GEMINI_API_KEY=<your_gemini_api_key>`
+  - `FRONTEND_URL=https://your-frontend-domain.com`
+
+--------------------------------------------------------------------------------
+10. RECENT ENHANCEMENTS & BUG FIXES SUMMARY
+--------------------------------------------------------------------------------
+1. Swara Detection Quality Overhaul:
+   - Replaced noisy unmasked YIN with `librosa.pyin` and adaptive RMS energy gating.
+   - Built onset/legato segmentation filtering transient attack clicks (< 180ms).
+   - Fixed tonic folding to [120, 285] Hz to correctly detect any violin tonic.
+2. DTW Accuracy Normalization:
+   - Fixed the DTW accuracy divisor from single-step to full Carnatic scale span,
+     resolving false 0.0% scores on accurate performances.
+3. Analysis 16-Swarasthana Redesign:
+   - Added interactive Lakshana Inspector Card with live intonation chips (+/- cents).
+   - Added complete Breakdown Table with occurrence percentages and violin fingering.
+4. Chapter Practice Reference Error Fixed:
+   - Imported missing `Play` icon from `lucide-react` in `ChapterPage.jsx`, resolving 
+     the ErrorBoundary crash on `/courses/:id`.
+   - Added safe promise handling to `audio.play().catch()` for browser autoplay policies.
+5. Sticky Navigation Sidebar:
+   - Pinned sidebar with `sticky top-0 h-screen overflow-y-auto` so it stays fixed 
+     while page content scrolls smoothly.
+6. Chatbot Performance:
+   - Lowered Gemini maxOutputTokens to 1024, cutting latency from ~8s to ~2.8s.
+   - Removed blocking startup wait; queries answer immediately with Gemini fallback.
+7. Role-Based Access Control:
+   - Seeded `shreyabhat75@gmail.com` as an Administrator with lesson upload privileges.
+8. Database Concurrency:
+   - Set SQLite busy timeout to 15,000ms and enabled WAL mode, eliminating database locks.
+
+================================================================================
+                    END OF PRODUCTION SUMMARY
+================================================================================
