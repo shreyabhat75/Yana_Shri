@@ -1,20 +1,29 @@
 node_modules/
 .env
 .env.local
+# Python bytecode
 __pycache__/
 *.pyc
 *.pyo
 
 # Backend runtime artifacts
 backend/outputs/upload_*
+backend/outputs/extracted_*
+backend/outputs/pitch_plot*
+backend/outputs/user_test_audio.wav
 backend/outputs/uploaded_audio.wav
 backend/outputs/chatbot.index
 backend/outputs/chatbot_chunks.json
 backend/outputs/chatbot_books.json
 backend/outputs/pitch_plot.png
-backend/outputs/yana.db
-backend/outputs/yana.db-wal
-backend/outputs/yana.db-shm
+backend/outputs/yana.db*
+
+# Logs
+logs/*.log
+*.log
+
+# Large local assets
+data/course_videos/Course.zip
 
 # Extracted data (regeneratable)
 data/extracted_lessons/*

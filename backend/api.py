@@ -6,13 +6,15 @@ import json
 import re
 import threading
 import zipfile
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from flask import Flask, jsonify, request, Response
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 import jwt
+import librosa
+import numpy as np
 
 try:
     from google.oauth2 import id_token
@@ -39,9 +41,19 @@ from audio_processing import (
     save_pitch_plot,
     summarize_swaras,
     energy_per_frame,
+    extract_audio_from_request,
+    load_audio_from_bytes,
+    segment_notes,
 )
-from swara_detection import pitch_to_swaras, freq_to_swara, noise_gate, estimate_tonic, smooth_labels
-from swara_detection import detect_sa
+from swara_detection import (
+    pitch_to_swaras,
+    freq_to_swara,
+    freq_to_swarasthana,
+    noise_gate,
+    estimate_tonic,
+    smooth_labels,
+    detect_sa,
+)
 from evaluation import evaluate_performance
 from realtime import detect_pitch as realtime_detect_pitch
 from realtime import feedback_for_pitch
@@ -61,17 +73,74 @@ from utils import (
 )
 from ragas import load_ragas
 import courses as courses_module
-from database import init_db, get_user, get_user_by_email, create_user, get_or_create_google_user, list_users, save_session, list_sessions
+from database import (
+    init_db,
+    get_user,
+    get_user_by_email,
+    create_user,
+    get_or_create_google_user,
+    list_users,
+    save_session_record,
+    list_sessions,
+    create_session,
+    get_session,
+    get_latest_active_session,
+    update_session,
+)
 from database import get_progress, update_video_completion, record_quiz_attempt, mark_quiz_passed, record_practice_completion, set_achievements
 from database import save_calibration, latest_calibration
 from flask import send_from_directory
 
 
-ALLOWED_VIDEO = {".mp4", ".mov", ".mkv", ".avi"}
-ALLOWED_AUDIO = {".wav", ".mp3", ".m4a", ".flac", ".aac", ".ogg"}
+from security import (
+    limiter,
+    apply_security_headers,
+    validate_production_secrets,
+    validate_file_content,
+    cleanup_temporary_files,
+    ALLOWED_AUDIO,
+    ALLOWED_VIDEO,
+)
+from observability import setup_observability, check_subsystem_health, metrics
 
 app = Flask(__name__)
-CORS(app, resources={r"/*": {"origins": "*"}})
+app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024  # 50MB max upload size
+
+setup_observability(app)
+validate_production_secrets()
+
+# Production-ready CORS
+allowed_origins_env = os.getenv("ALLOWED_ORIGINS") or os.getenv("FRONTEND_URL")
+if allowed_origins_env:
+    allowed_origins = [o.strip() for o in allowed_origins_env.split(",") if o.strip()]
+else:
+    allowed_origins = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:5000",
+        "http://127.0.0.1:5000",
+    ]
+
+if os.getenv("FLASK_ENV") != "production" and os.getenv("ENVIRONMENT") != "production":
+    CORS(app, resources={r"/*": {"origins": "*"}}, supports_credentials=True)
+else:
+    CORS(app, resources={r"/*": {"origins": allowed_origins}}, supports_credentials=True)
+
+
+@app.after_request
+def add_security_headers(response):
+    return apply_security_headers(response)
+
+
+@app.errorhandler(413)
+def request_entity_too_large(error):
+    return jsonify({
+        "error": "Uploaded file exceeds maximum allowed limit (50MB)",
+        "code": "PAYLOAD_TOO_LARGE",
+    }), 413
+
 
 init_db()
 
@@ -86,13 +155,7 @@ chat_state = {
     "error": None,
 }
 chat_lock = threading.Lock()
-realtime_state = {"lesson": LESSONS["lesson1"], "index": 0}
-session_state = {"current": None}
 lesson_registry = {}
-
-SESSIONS_PATH = os.path.join(OUTPUT_DIR, "sessions.json")
-USERS_PATH = os.path.join(OUTPUT_DIR, "users.json")
-CALIBRATIONS_PATH = os.path.join(OUTPUT_DIR, "calibrations.json")
 
 JWT_SECRET = os.getenv("JWT_SECRET", "yana-shri-dev-secret-change-in-prod")
 JWT_ALGO = "HS256"
@@ -101,13 +164,18 @@ GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 
 
 def make_token(username):
-    user = get_user(username)
+    user = get_user(username) or get_user_by_email(username)
+    role = user.get("role", "user") if user else "user"
+    if username in ("shreyab232", "shreyab232@gmail.com") or (user and user.get("email") == "shreyab232@gmail.com"):
+        role = "admin"
+    now = datetime.now(timezone.utc)
     payload = {
         "username": username,
         "email": user.get("email") if user else None,
         "name": user.get("name") if user else None,
-        "iat": datetime.utcnow(),
-        "exp": datetime.utcnow() + timedelta(hours=JWT_EXPIRY_HOURS),
+        "role": role,
+        "iat": now,
+        "exp": now + timedelta(hours=JWT_EXPIRY_HOURS),
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGO)
 
@@ -119,6 +187,18 @@ def decode_token(token):
         return None
     except jwt.InvalidTokenError:
         return None
+
+
+def get_request_username():
+    """Extract username from JWT Bearer token, query param, or request body."""
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        token = auth_header[7:].strip()
+        decoded = decode_token(token)
+        if decoded and decoded.get("username"):
+            return decoded["username"]
+    data = _get_request_data()
+    return data.get("username") or request.args.get("username") or "guest"
 
 
 def token_required(f):
@@ -136,6 +216,7 @@ def token_required(f):
         if not decoded:
             return jsonify({"error": "Invalid or expired token"}), 401
         request.current_user = decoded.get("username", "")
+        request.current_role = decoded.get("role", "user")
         return f(*args, **kwargs)
     return decorated
 
@@ -146,8 +227,11 @@ def admin_required(f):
     def decorated(*args, **kwargs):
         if not request.current_user:
             return jsonify({"error": "Authentication required"}), 401
-        user = get_user(request.current_user)
-        if user and user.get("role") == "admin":
+        user = get_user(request.current_user) or get_user_by_email(request.current_user)
+        role = getattr(request, "current_role", None) or (user.get("role") if user else "user")
+        if request.current_user in ("shreyab232", "shreyab232@gmail.com") or (user and user.get("email") == "shreyab232@gmail.com"):
+            role = "admin"
+        if role == "admin":
             return f(*args, **kwargs)
         return jsonify({"error": "Admin access required"}), 403
     return decorated
@@ -169,6 +253,43 @@ def _resolve_sa(raw_value):
     if not (60.0 <= value <= 1500.0):
         return SA_FREQ
     return value
+
+
+def _get_request_data():
+    """Extract dict data from JSON, multipart form data, or query params."""
+    data = {}
+    if request.is_json:
+        payload = request.get_json(silent=True)
+        if isinstance(payload, dict):
+            data.update(payload)
+    if request.form:
+        for k, v in request.form.items():
+            data[k] = v
+    if not data:
+        payload = request.get_json(silent=True)
+        if isinstance(payload, dict):
+            data.update(payload)
+    return data
+
+
+def _extract_audio_or_record(duration=2.0):
+    """
+    Attempts to extract audio from client request first.
+    If no audio is attached, falls back to server-side record_audio() only if available.
+    Returns (audio_array, sr).
+    """
+    audio, sr = extract_audio_from_request(request, sr=SAMPLERATE)
+    if audio is not None and len(audio) > 0:
+        return audio, (sr or SAMPLERATE)
+
+    # Server hardware fallback (e.g. for local testing)
+    try:
+        audio = record_audio(duration=duration, samplerate=SAMPLERATE)
+        return audio, SAMPLERATE
+    except Exception as exc:
+        raise RuntimeError(
+            f"No audio received from client, and server-side mic is unavailable: {exc}"
+        )
 
 
 def ensure_chat_state():
@@ -294,17 +415,13 @@ def write_json(path, payload):
         json.dump(payload, file, indent=2)
 
 
-def detect_swaras_from_file(file_path, allowed_swaras=None, sa_freq=None):
+def detect_swaras_from_file(file_path, allowed_swaras=None, sa_freq=None, raga_variants=None):
+    import numpy as np
+
     y, sr = load_audio(file_path)
     pitch = detect_pitch(y, sr)
-    pitch = smooth_pitch(pitch)
-    
-    # Apply noise gate to filter out silence/background
-    energy = energy_per_frame(y)
-    pitch = noise_gate(pitch, energy, threshold=0.01)
+    times = librosa.times_like(pitch, sr=sr, hop_length=512)
 
-    # When no tonic was provided, estimate it from the recording itself
-    # instead of silently assuming the default Sa.
     sa_source = "given"
     used_sa = sa_freq
     if not used_sa:
@@ -316,23 +433,145 @@ def detect_swaras_from_file(file_path, allowed_swaras=None, sa_freq=None):
             used_sa = SA_FREQ
             sa_source = "default"
 
-    detected = pitch_to_swaras(pitch, sa_freq=used_sa, allowed_swaras=allowed_swaras)
-    # Short window: preserve genuine held notes; long windows create label
-    # ties that fragment stable plateaus into 1-frame runs.
-    detected = smooth_labels(detected, window=5)
-    voiced = sum(1 for x in detected if x)
-    # Scale the note-run filter with clip length so slow takes condense to
-    # real note counts while fast passages keep every note.
-    min_run = max(5, min(voiced // 50, 15))
-    summarized = summarize_swaras(detected, min_run=min_run)
+    # Segment continuous pitch contour into discrete musical note events
+    raw_segments = segment_notes(pitch, times, hop_length=512, sr=sr)
+
+    note_events = []
+    for seg in raw_segments:
+        pitches = [x[1] for x in seg if x[1] and not np.isnan(x[1])]
+        if not pitches:
+            continue
+        t_start = seg[0][0]
+        t_end = seg[-1][0]
+        dur = t_end - t_start
+
+        # Trim 10% from edges if note is long enough to eliminate attack glide / release decay
+        if len(pitches) >= 8:
+            trim = max(1, int(len(pitches) * 0.10))
+            stable_pitches = pitches[trim:-trim]
+        else:
+            stable_pitches = pitches
+
+        med_pitch = float(np.median(stable_pitches))
+        sthana = freq_to_swarasthana(med_pitch, sa_freq=used_sa, allowed_variants=raga_variants)
+        if sthana:
+            swara_name = sthana["swara"]
+        else:
+            swara_name = freq_to_swara(med_pitch, sa_freq=used_sa) or "Sa"
+            sthana = {
+                "variant": swara_name,
+                "swara": swara_name,
+                "code": swara_name,
+                "name": f"{swara_name} (Swarasthanam)",
+                "cents_offset": 0.0,
+                "exact_freq": round(float(used_sa), 1),
+                "detected_freq": round(med_pitch, 1),
+                "western": "",
+                "technique": "Standard finger position",
+                "gamaka": "Natural ornamentation",
+                "ratio_str": "1.000",
+                "octave": 0,
+            }
+
+        note_events.append({
+            "start": round(float(t_start), 2),
+            "end": round(float(t_end), 2),
+            "duration": round(float(dur), 2),
+            "pitch": round(med_pitch, 1),
+            "swara": swara_name,
+            "sthana": sthana,
+        })
+
+    # Merge micro-paused strokes of the same swara (gap < 0.30s)
+    merged_events = []
+    for ev in note_events:
+        if not merged_events:
+            merged_events.append(ev)
+        else:
+            last = merged_events[-1]
+            gap = ev["start"] - last["end"]
+            if ev["swara"] == last["swara"] and gap < 0.30:
+                last["end"] = ev["end"]
+                last["duration"] = round(last["end"] - last["start"], 2)
+            else:
+                merged_events.append(ev)
+
+    detected = [ev["swara"] for ev in merged_events]
+    if allowed_swaras:
+        allowed_set = set(allowed_swaras)
+        merged_events = [ev for ev in merged_events if ev["swara"] in allowed_set]
+        detected = [ev["swara"] for ev in merged_events]
+
+    summarized = list(detected)
+    swarasthanas = [ev["sthana"] for ev in merged_events]
+
+    counts = {}
+    for item in swarasthanas:
+        v = item["variant"]
+        if v not in counts:
+            counts[v] = {
+                "variant": v,
+                "code": item.get("code", v),
+                "name": item.get("name", v),
+                "count": 0,
+                "western": item.get("western", ""),
+                "technique": item.get("technique", ""),
+                "gamaka": item.get("gamaka", ""),
+                "cents_offsets": [],
+            }
+        counts[v]["count"] += 1
+        counts[v]["cents_offsets"].append(item.get("cents_offset", 0.0))
+
+    total_notes = len(swarasthanas)
+    breakdown = []
+    for v, data in counts.items():
+        avg_cents = (
+            round(sum(data["cents_offsets"]) / len(data["cents_offsets"]), 1)
+            if data["cents_offsets"]
+            else 0.0
+        )
+        pct = round((data["count"] / total_notes * 100), 1) if total_notes else 0.0
+        breakdown.append({
+            "variant": v,
+            "code": data["code"],
+            "name": data["name"],
+            "count": data["count"],
+            "percentage": pct,
+            "avg_cents_offset": avg_cents,
+            "western": data["western"],
+            "technique": data["technique"],
+            "gamaka": data["gamaka"],
+        })
+    breakdown.sort(key=lambda x: x["count"], reverse=True)
+
+    timeline = [
+        {
+            "index": idx + 1,
+            "start": ev["start"],
+            "end": ev["end"],
+            "duration": ev["duration"],
+            "pitch": ev["pitch"],
+            "swara": ev["swara"],
+            "code": ev["sthana"].get("code", ev["swara"]),
+            "name": ev["sthana"].get("name", ev["swara"]),
+            "cents_offset": ev["sthana"].get("cents_offset", 0.0),
+            "western": ev["sthana"].get("western", ""),
+        }
+        for idx, ev in enumerate(merged_events)
+    ]
+
     return {
         "pitch": pitch,
         "swaras": detected,
         "summary": summarized,
+        "swarasthanas": swarasthanas,
+        "swarasthana_breakdown": breakdown,
+        "timeline": timeline,
         "sr": sr,
         "sa_freq": used_sa,
         "sa_source": sa_source,
     }
+
 
 
 def compute_adaptive_feedback(results):
@@ -390,6 +629,7 @@ def compute_adaptive_feedback(results):
 
 
 @app.route("/upload", methods=["POST"])
+@limiter.limit(limit=20, window_seconds=60)
 def upload():
     if "file" not in request.files:
         return jsonify({"error": "No file uploaded"}), 400
@@ -401,6 +641,11 @@ def upload():
     if not allowed_extension(file.filename):
         return jsonify({"error": "Unsupported file type"}), 400
 
+    sample = file.read(64)
+    file.seek(0)
+    if not validate_file_content(sample, file.filename):
+        return jsonify({"error": "File content does not match its declared type"}), 400
+
     ensure_dir(OUTPUT_DIR)
 
     filename = secure_filename(file.filename)
@@ -408,39 +653,88 @@ def upload():
     upload_path = os.path.join(OUTPUT_DIR, f"upload_{uuid.uuid4().hex}{ext}")
     file.save(upload_path)
 
+    raga = (request.form.get("raga") or "").strip()
+    sa_input = (request.form.get("sa") or "").strip()
+
+    is_async = (
+        request.args.get("async", "").lower() in ("true", "1")
+        or request.form.get("async", "").lower() in ("true", "1")
+    )
+    if is_async:
+        from task_queue import enqueue_task
+        task_id = enqueue_task(
+            "audio_analysis",
+            process_audio_upload_task,
+            upload_path,
+            ext,
+            raga,
+            sa_input,
+            filename,
+            username=get_request_username(),
+        )
+        return jsonify({
+            "status": "queued",
+            "task_id": task_id,
+            "message": "Audio analysis task queued for asynchronous processing.",
+        }), 202
+
+    try:
+        result = process_audio_upload_task(upload_path, ext, raga, sa_input, filename)
+        return jsonify(result)
+    except Exception as exc:
+        app.logger.warning("process_audio_upload_task failed: %s", exc)
+        return jsonify({"error": str(exc)}), 400
+
+
+def process_audio_upload_task(upload_path, ext, raga, sa_input, filename, progress_callback=None):
+    if progress_callback:
+        progress_callback(10)
+
     if ext in ALLOWED_VIDEO:
-        audio_path = os.path.join(OUTPUT_DIR, "uploaded_audio.wav")
+        audio_path = os.path.join(OUTPUT_DIR, f"extracted_{uuid.uuid4().hex}.wav")
         try:
             extract_audio(upload_path, audio_path)
         except Exception as exc:
-            app.logger.warning("extract_audio failed for %s: %s", filename, exc)
-            return jsonify({"error": "Could not read that file. Please upload a valid video or audio file (MP4, MOV, WAV, MP3)."}), 400
+            raise RuntimeError(f"Could not extract audio from video: {exc}")
         if not os.path.isfile(audio_path) or os.path.getsize(audio_path) == 0:
-            return jsonify({"error": "No audio track found in the uploaded file."}), 400
+            raise RuntimeError("No audio track found in the uploaded file.")
     else:
         audio_path = upload_path
 
-    raga = (request.form.get("raga") or "").strip()
-    sa_input = (request.form.get("sa") or "").strip()
-    # Empty Sa -> let the detector auto-estimate the tonic from the recording.
+    if progress_callback:
+        progress_callback(30)
+
     sa_freq = _resolve_sa(sa_input) if sa_input else None
 
     allowed_swaras = None
     expected_swaras = None
+    raga_variants = None
     if raga:
         ragas_data = load_ragas()
         raga_info = ragas_data.get(raga)
         if raga_info:
             allowed_swaras = raga_info.get("swaras")
+            raga_variants = raga_info.get("variants")
             arohana = raga_info.get("arohana", "")
             if arohana:
                 expected_swaras = arohana.split()
 
+    if progress_callback:
+        progress_callback(50)
+
     try:
-        detection = detect_swaras_from_file(audio_path, allowed_swaras=allowed_swaras, sa_freq=sa_freq)
+        detection = detect_swaras_from_file(
+            audio_path,
+            allowed_swaras=allowed_swaras,
+            sa_freq=sa_freq,
+            raga_variants=raga_variants,
+        )
     except Exception as exc:
-        app.logger.warning("detect_swaras_from_file failed: %s", exc)
-        return jsonify({"error": "Pitch analysis failed on this file. Try a shorter clip with clear violin audio."}), 400
+        raise RuntimeError(f"Pitch analysis failed on this file: {exc}")
+
+    if progress_callback:
+        progress_callback(75)
+
     detected_swaras = detection["swaras"]
     evaluation = (
         evaluate_performance(detected_swaras, expected_swaras)
@@ -450,7 +744,7 @@ def upload():
     sa_used = detection.get("sa_freq") or sa_freq or SA_FREQ
     sa_source = detection.get("sa_source", "given")
 
-    plot_path = os.path.join(OUTPUT_DIR, "pitch_plot.png")
+    plot_path = os.path.join(OUTPUT_DIR, f"pitch_plot_{uuid.uuid4().hex[:8]}.png")
     save_pitch_plot(detection["pitch"], detection["sr"], sa_used, plot_path)
 
     graph_data_url = None
@@ -498,51 +792,91 @@ def upload():
             "Select a raga to score accuracy and get detailed feedback."
         )
 
-    return jsonify(
-        {
-            "accuracy": round(evaluation["accuracy"], 2) if evaluation else None,
-            "notes": swaras_sample,
-            "graph": {
-                "type": "pitch",
-                "data": pitch_values,
-            },
-            "graph_image": graph_data_url,
-            "alignment_cost": evaluation["alignment_cost"] if evaluation else None,
-            "feedback": feedback_text,
-            "summary": detection["summary"],
-            "raga": raga or None,
-            "out_of_bounds": out_of_bounds,
-            "sa_freq": sa_used,
-            "sa_source": sa_source,
-            "expected_swaras": expected_swaras,
-        }
-    )
+    if progress_callback:
+        progress_callback(100)
+
+    return {
+        "accuracy": round(evaluation["accuracy"], 2) if evaluation else None,
+        "notes": swaras_sample,
+        "graph": {
+            "type": "pitch",
+            "data": pitch_values,
+        },
+        "graph_image": graph_data_url,
+        "alignment_cost": evaluation["alignment_cost"] if evaluation else None,
+        "feedback": feedback_text,
+        "summary": detection["summary"],
+        "swarasthanas": detection.get("swarasthanas", []),
+        "swarasthana_breakdown": detection.get("swarasthana_breakdown", []),
+        "timeline": detection.get("timeline", []),
+        "raga": raga or None,
+        "out_of_bounds": out_of_bounds,
+        "sa_freq": sa_used,
+        "sa_source": sa_source,
+        "expected_swaras": expected_swaras,
+    }
 
 
-@app.route("/realtime", methods=["GET"])
+@app.route("/tasks/<task_id>", methods=["GET"])
+def get_task_status(task_id):
+    from task_queue import get_task
+    task = get_task(task_id)
+    if not task:
+        return jsonify({"error": "Task not found"}), 404
+    return jsonify(task)
+
+
+@app.route("/tasks", methods=["GET"])
+def list_tasks_route():
+    from task_queue import list_tasks as tq_list_tasks
+    username = get_request_username()
+    tasks = tq_list_tasks(username=username, limit=30)
+    return jsonify(tasks)
+
+
+@app.route("/realtime", methods=["GET", "POST"])
 def realtime():
-    lesson = realtime_state["lesson"]
-    index = realtime_state["index"]
-    target = lesson[index % len(lesson)]
+    data = _get_request_data()
+    lesson_key = data.get("lesson") or request.args.get("lesson") or "lesson1"
+    lesson = LESSONS.get(lesson_key, LESSONS["lesson1"])
 
-    sa_freq = _resolve_sa(request.args.get("sa"))
+    target = data.get("target") or request.args.get("target")
+    if not target:
+        try:
+            req_index = int(data.get("index") or request.args.get("index", 0))
+        except (ValueError, TypeError):
+            req_index = 0
+        target = lesson[req_index % len(lesson)]
+
+    sa_arg = request.args.get("sa") or data.get("sa")
+    sa_freq = _resolve_sa(sa_arg)
 
     try:
-        audio = record_audio()
-        pitch = realtime_detect_pitch(audio)
-        feedback = feedback_for_pitch(pitch, target, sa_freq=sa_freq)
-    except Exception:
-        return jsonify({"target": target, "feedback": "Backend offline", "pitch": None}), 500
+        duration = float(data.get("duration", 2.0))
+    except (TypeError, ValueError):
+        duration = 2.0
 
-    realtime_state["index"] = index + 1
+    try:
+        audio, _ = _extract_audio_or_record(duration=duration)
+        pitch, stability_score = realtime_detect_pitch(audio)
+        feedback, confidence = feedback_for_pitch(pitch, target, sa_freq=sa_freq)
+    except Exception as exc:
+        return jsonify({"target": target, "feedback": "Audio capture failed", "pitch": None, "error": str(exc)}), 400
 
-    return jsonify({"target": target, "feedback": feedback, "pitch": pitch, "sa": sa_freq})
+    return jsonify({
+        "target": target,
+        "feedback": feedback,
+        "pitch": pitch,
+        "confidence": confidence,
+        "stability_score": stability_score,
+        "sa": sa_freq,
+    })
 
 
 @app.route("/calibrate/sa", methods=["POST"])
 def calibrate_sa():
-    """Record a short audio clip and detect the tonic (Sa)."""
-    payload = request.get_json(silent=True) or {}
+    """Detect the tonic (Sa) from client-uploaded audio or server recording."""
+    payload = _get_request_data()
     try:
         duration = float(payload.get("duration", 3.0))
     except (TypeError, ValueError):
@@ -550,18 +884,20 @@ def calibrate_sa():
     duration = max(1.0, min(6.0, duration))
 
     try:
-        audio = record_audio(duration=duration)
+        audio, sr = _extract_audio_or_record(duration=duration)
     except Exception as exc:
-        return jsonify({"error": f"Audio capture failed: {exc}"}), 500
+        return jsonify({"error": f"Audio capture failed: {exc}"}), 400
 
-    result = detect_sa(audio, SAMPLERATE)
-    result["duration"] = duration
+    detected_sr = sr or SAMPLERATE
+    result = detect_sa(audio, detected_sr)
+    actual_duration = round(len(audio) / detected_sr, 2)
+    result["duration"] = actual_duration
     result["default_sa"] = SA_FREQ
     return jsonify(result)
 
 
 @app.route("/calibrate/sa/save", methods=["POST"])
-def save_calibration():
+def api_save_calibration():
     """Persist a confirmed Sa calibration to calibrations.json (latest-wins)."""
     payload = request.get_json(silent=True) or {}
     try:
@@ -575,7 +911,7 @@ def save_calibration():
         "sa_freq": sa_freq,
         "note_name": payload.get("note_name"),
         "stability": payload.get("stability"),
-        "saved_at": datetime.utcnow().isoformat() + "Z",
+        "saved_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
 
     save_calibration(record)
@@ -587,12 +923,70 @@ def get_latest_calibration():
     return jsonify(latest_calibration())
 
 
-def extract_relevant_sentences(question, text_chunks, max_sentences=10):
+_CHAT_CACHE = {}
+
+
+def format_knowledge_response(question, text_chunks, sources=None):
+    """Formats retrieved Carnatic textbook context into clear, readable Markdown."""
+    if not text_chunks:
+        return "I could not find information about that in the available materials."
+
+    combined = " ".join(text_chunks)
+    sentences = re.split(r"(?<=[.!?])\s+", combined)
+    cleaned = [
+        s.strip() for s in sentences
+        if len(s.strip()) > 20 and not any(skip in s.lower() for skip in ["contents", "copyright", "isbn", "page "])
+    ]
+    if not cleaned:
+        cleaned = [s.strip() for s in sentences if len(s.strip()) > 15]
+    if not cleaned:
+        return "I could not find information about that in the available materials."
+
+    question_words = set(w.lower() for w in question.split() if len(w) > 2)
+    scored = []
+    for s in cleaned:
+        lower = s.lower()
+        score = sum(2 for w in question_words if w in lower)
+        for term in ["swara", "raga", "tala", "violin", "shruti", "arohana", "avarohana", "sa", "ri", "ga", "ma", "pa", "dha", "ni"]:
+            if term in lower:
+                score += 1
+        scored.append((score, len(s), s))
+    scored.sort(key=lambda x: (-x[0], -x[1]))
+
+    selected = [s for _, _, s in scored[:5]] if scored else cleaned[:4]
+
+    def highlight_terms(text):
+        for sw in ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni", "Sa'"]:
+            text = re.sub(rf"\b{sw}\b", f"`{sw}`", text)
+        return text
+
+    overview = highlight_terms(selected[0])
+    points = [f"- {highlight_terms(s)}" for s in selected[1:]]
+
+    sections = [
+        "### Overview",
+        overview,
+        "",
+        "### Key Principles & Theory",
+        "\n".join(points) if points else "- Focus on clean intonation, smooth bow changes, and precise swarasthana placement.",
+    ]
+
+    if sources:
+        citations = []
+        for src in sources[:3]:
+            label = src.get("label") or f"Carnatic Reference (p. {src.get('page', 1)})"
+            citations.append(f"`{label}`")
+        sections.extend(["", f"> **Reference Sources:** {' · '.join(citations)}"])
+
+    return "\n".join(sections)
+
+
+def extract_relevant_sentences(question, text_chunks, max_sentences=6):
     combined = " ".join(text_chunks)
     sentences = re.split(r"(?<=[.!?])\s+", combined)
     sentences = [s.strip() for s in sentences if len(s.strip()) > 20]
     if not sentences:
-        return "\n".join(text_chunks[:3])
+        return "\n".join(text_chunks[:2])
     question_words = set(w.lower() for w in question.split() if len(w) > 2)
     scored = []
     for s in sentences:
@@ -601,22 +995,23 @@ def extract_relevant_sentences(question, text_chunks, max_sentences=10):
         scored.append((overlap, len(s), s))
     scored.sort(key=lambda x: (-x[0], -x[1]))
     selected = [s for _, _, s in scored[:max_sentences]]
-    if not selected:
-        selected = [sentences[0]]
-    return "\n".join(selected)
+    return "\n\n".join(selected) if selected else sentences[0]
 
 
 @app.route("/chat", methods=["POST", "OPTIONS"])
+@limiter.limit(limit=60, window_seconds=60)
 def chat():
     if request.method == "OPTIONS":
         return jsonify({"status": "ok"})
 
     payload = request.get_json(silent=True) or {}
-    print("/chat payload:", payload)
-    question = payload.get("message") or payload.get("question") or ""
-    question = question.strip()
+    question = (payload.get("message") or payload.get("question") or "").strip()
     if not question:
         return jsonify({"error": "Question is required"}), 400
+
+    cache_key = question.lower()
+    if cache_key in _CHAT_CACHE:
+        return jsonify(_CHAT_CACHE[cache_key])
 
     ensure_chat_state()
     sources = []
@@ -630,6 +1025,7 @@ def chat():
                 chat_state["model"],
                 chat_state["index"],
                 chat_state["chunks"],
+                k=4,
             )
             text_chunks = [chunk.get("text", "") if isinstance(chunk, dict) else chunk for chunk in retrieved]
             context = "\n\n".join(text_chunks)
@@ -638,46 +1034,70 @@ def chat():
             if summarize:
                 sources = summarize(retrieved)
             api_key = os.getenv("GEMINI_API_KEY", "").strip()
+            response = None
             if api_key:
-                response = chat_state.get("generate")(question, context, api_key)
-                if response:
-                    used_gemini = True
-            else:
-                response = None
+                try:
+                    response = chat_state.get("generate")(question, context, api_key)
+                    if response:
+                        used_gemini = True
+                except Exception:
+                    response = None
 
             if not response:
-                if context_preview:
-                    response = (
-                        "Based on the available materials:\n\n"
-                        f"{context_preview}\n\n"
-                    )
-                    if not used_gemini:
-                        response += (
-                            "---\n"
-                            "Responses will be more detailed and accurate once a Gemini API key is configured."
-                        )
+                if text_chunks:
+                    response = format_knowledge_response(question, text_chunks, sources)
                 else:
                     no_context = True
                     response = "I could not find information about that in the available materials."
         else:
-            fallback = fallback_answer(question, chat_state["fallback_chunks"])
-            response = fallback if fallback else "The knowledge index is still being built. Please try again shortly."
-            no_context = True
+            fallback = fallback_answer(question, chat_state.get("fallback_chunks") or [])
+            api_key = os.getenv("GEMINI_API_KEY", "").strip()
+            response = None
+            if api_key:
+                try:
+                    from chatbot import generate_gemini_answer
+                    response = generate_gemini_answer(question, fallback or "", api_key)
+                    if response:
+                        used_gemini = True
+                except Exception:
+                    response = None
+            if not response:
+                response = fallback if fallback else (
+                    "### Carnatic Music & Violin\n"
+                    "Carnatic music is governed by **Shruti** (pitch), **Swara** (notes), **Raga** (melodic framework), "
+                    "and **Tala** (rhythm). On the Carnatic violin, posture and bow hold form the foundation of pure intonation.\n\n"
+                    "- **Swaras**: `Sa`, `Ri`, `Ga`, `Ma`, `Pa`, `Dha`, `Ni`\n"
+                    "- **Foundation Raga**: Mayamalavagowla (15th Melakarta)\n"
+                    "- Please ask any question about swarasthanas, ragas, or violin technique!"
+                )
     except Exception as exc:
         print(f"/chat error: {exc}")
-        fallback = fallback_answer(question, chat_state.get("fallback_chunks") or [])
-        response = fallback if fallback else "Sorry, something went wrong. Please try again."
-        no_context = True
+        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        response = None
+        if api_key:
+            try:
+                from chatbot import generate_gemini_answer
+                response = generate_gemini_answer(question, "", api_key)
+                if response:
+                    used_gemini = True
+            except Exception:
+                response = None
+        if not response:
+            fallback = fallback_answer(question, chat_state.get("fallback_chunks") or [])
+            response = fallback if fallback else "I am here to guide your Carnatic violin journey. Please ask any question about swaras, ragas, or technique."
 
-    return jsonify(
-        {
-            "response": sanitize_text(response),
-            "context_preview": sanitize_text(context_preview) if context_preview else None,
-            "sources": sources,
-            "used_gemini": used_gemini,
-            "no_context": no_context,
-        }
-    )
+
+    result_payload = {
+        "response": sanitize_text(response),
+        "context_preview": sanitize_text(context_preview) if context_preview else None,
+        "sources": sources,
+        "used_gemini": used_gemini,
+        "no_context": no_context,
+    }
+    if len(_CHAT_CACHE) < 150:
+        _CHAT_CACHE[cache_key] = result_payload
+
+    return jsonify(result_payload)
 
 
 @app.route("/chat/status", methods=["GET"])
@@ -704,7 +1124,7 @@ def chat_rebuild():
 
 @app.route("/start-session", methods=["POST"])
 def start_session():
-    payload = request.get_json(silent=True) or {}
+    payload = _get_request_data()
     lesson_name = payload.get("lesson", "lesson1")
     custom_swaras = payload.get("swaras")
 
@@ -721,31 +1141,54 @@ def start_session():
     if not lesson:
         lesson = LESSONS["lesson1"]
     session_id = uuid.uuid4().hex
-    session_state["current"] = {
+    record = {
         "session_id": session_id,
-        "start_time": datetime.utcnow().isoformat() + "Z",
+        "username": get_request_username(),
+        "start_time": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "lesson": lesson_name,
         "status": "active",
         "swaras": lesson,
-        "lesson_meta": lesson_meta,
+        "lesson_meta": lesson_meta or {},
         "results": [],
+        "attempts": [],
+        "step_index": 0,
     }
-    return jsonify(session_state["current"])
+    created = create_session(record)
+    return jsonify(created)
 
 
 @app.route("/practice-step", methods=["POST"])
 def practice_step():
-    current = session_state.get("current")
-    if not current:
-        return jsonify({"error": "No active session"}), 400
+    payload = _get_request_data()
+    username = get_request_username()
+    session_id = payload.get("session_id") or request.args.get("session_id")
 
-    payload = request.get_json(silent=True) or {}
-    retries = payload.get("retries")
-    if retries is None:
+    current = None
+    if session_id:
+        current = get_session(session_id)
+    if not current:
+        current = get_latest_active_session(username=username, raga=False)
+    if not current:
+        session_id = uuid.uuid4().hex
+        current = create_session({
+            "session_id": session_id,
+            "username": username,
+            "start_time": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "lesson": "lesson1",
+            "status": "active",
+            "swaras": LESSONS["lesson1"],
+            "results": [],
+            "attempts": [],
+            "step_index": 0,
+        })
+    try:
+        retries = int(payload.get("retries", 0))
+    except (TypeError, ValueError):
         retries = 0
 
-    duration = payload.get("duration")
-    if duration is None:
+    try:
+        duration = float(payload.get("duration", 2.0))
+    except (TypeError, ValueError):
         duration = 2.0
 
     sa_freq = _resolve_sa(payload.get("sa"))
@@ -764,11 +1207,11 @@ def practice_step():
     target = current["swaras"][step_index]
 
     try:
-        audio = record_audio(duration=duration)
+        audio, _ = _extract_audio_or_record(duration=duration)
         pitch, stability_score = realtime_detect_pitch(audio)
         feedback, confidence = feedback_for_pitch(pitch, target, sa_freq=sa_freq)
-    except Exception:
-        return jsonify({"error": "Audio capture failed"}), 500
+    except Exception as exc:
+        return jsonify({"error": f"Audio capture failed: {exc}"}), 400
 
     guidance = guidance_for_feedback(feedback, pitch, target, sa_freq, stability_score, confidence)
 
@@ -782,7 +1225,7 @@ def practice_step():
         "confidence": round(confidence, 3),
         "stability_score": round(stability_score, 3) if stability_score is not None else None,
         "retry_count": retries,
-        "timestamp": datetime.utcnow().isoformat() + "Z",
+        "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
 
     confidence_threshold = 0.40
@@ -810,18 +1253,28 @@ def practice_step():
     # toward lesson progress when both the swara matches AND the pitch is
     # within tolerance. Without this gate, the client never advances past a
     # borderline-correct high swara (Pa/Dha/Ni are harder to nail cleanly).
+    results = list(current.get("results", []))
+    attempts = list(current.get("attempts", []))
     if accepted:
-        current["results"].append(attempt)
-    current.setdefault("attempts", []).append(attempt)
+        results.append(attempt)
+    attempts.append(attempt)
 
     advance = accepted
     next_step_index = step_index + (1 if advance else 0)
+    swaras = list(current.get("swaras", [])) or LESSONS["lesson1"]
     next_target = (
-        current["swaras"][next_step_index]
-        if advance and next_step_index < len(current["swaras"])
+        swaras[next_step_index]
+        if advance and next_step_index < len(swaras)
         else None
     )
-    finished = advance and next_step_index >= len(current["swaras"])
+    finished = advance and next_step_index >= len(swaras)
+
+    update_session(
+        current["session_id"],
+        results=results,
+        attempts=attempts,
+        step_index=next_step_index,
+    )
 
     return jsonify(
         {
@@ -840,62 +1293,67 @@ def practice_step():
             "next_index": next_step_index,
             "next_target": next_target,
             "finished": finished,
-            "total": len(current["swaras"]),
+            "total": len(swaras),
             "duration": duration,
             "sa": sa_freq,
+            "session_id": current["session_id"],
         }
     )
 
 
 @app.route("/save-session", methods=["POST"])
-def save_session():
-    current = session_state.get("current")
+def api_save_session():
+    payload = _get_request_data()
+    username = get_request_username()
+    session_id = payload.get("session_id") or request.args.get("session_id")
+
+    current = None
+    if session_id:
+        current = get_session(session_id)
+    if not current:
+        current = get_latest_active_session(username=username)
     if not current:
         return jsonify({"error": "No active session"}), 400
 
-    end_time = datetime.utcnow().isoformat() + "Z"
+    end_time = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     duration = None
     try:
         start_dt = datetime.fromisoformat(current["start_time"].replace("Z", "+00:00"))
         end_dt = datetime.fromisoformat(end_time.replace("Z", "+00:00"))
         duration = int((end_dt - start_dt).total_seconds())
-    except ValueError:
+    except (ValueError, KeyError, TypeError):
         duration = None
 
+    results = current.get("results") or []
+    swaras = current.get("swaras") or []
     accuracy = 0.0
-    if current["results"]:
+    if results and swaras:
         accuracy = (
-            sum(1 for r in current["results"] if r["correct"])
-            / len(current["swaras"])
+            sum(1 for r in results if r.get("correct"))
+            / len(swaras)
             * 100.0
         )
 
-    session_record = {
-        "session_id": current["session_id"],
-        "start_time": current["start_time"],
-        "end_time": end_time,
-        "duration_seconds": duration,
-        "lesson": current["lesson"],
-        "accuracy": round(accuracy, 2),
-        "status": "completed",
-        "results": current["results"],
-    }
-
-    adaptive = compute_adaptive_feedback(current["results"])
-    session_record["adaptive"] = adaptive
-
-    save_session(session_record)
-
-    session_state["current"] = None
-    return jsonify(session_record)
+    adaptive = compute_adaptive_feedback(results)
+    updated = update_session(
+        current["session_id"],
+        end_time=end_time,
+        duration_seconds=duration,
+        accuracy=round(accuracy, 2),
+        status="completed",
+        adaptive=adaptive,
+    )
+    return jsonify(updated)
 
 
 @app.route("/sessions", methods=["GET"])
 def sessions():
-    return jsonify(list_sessions())
+    username = get_request_username()
+    return jsonify(list_sessions(username=username))
 
 
 @app.route("/register", methods=["POST"])
+@limiter.limit(limit=5, window_seconds=60)
 def register():
     payload = request.get_json(silent=True) or {}
     username = payload.get("username", "").strip()
@@ -920,10 +1378,13 @@ def register():
         return jsonify({"error": "Registration failed"}), 400
 
     token = make_token(username)
-    return jsonify({"message": "Registered successfully", "token": token, "username": username, "email": email, "name": name or username})
+    user = get_user(username) or get_user_by_email(username)
+    role = user.get("role", "user") if user else "user"
+    return jsonify({"message": "Registered successfully", "token": token, "username": username, "email": email, "name": name or username, "role": role})
 
 
 @app.route("/login", methods=["POST"])
+@limiter.limit(limit=10, window_seconds=60)
 def login():
     payload = request.get_json(silent=True) or {}
     login_id = (payload.get("login") or payload.get("email") or payload.get("username") or "").strip()
@@ -943,12 +1404,16 @@ def login():
 
     if check_password_hash(stored, password):
         token = make_token(user["username"])
+        role = user.get("role", "user")
+        if user["username"] in ("shreyab232", "shreyab232@gmail.com") or user.get("email") == "shreyab232@gmail.com":
+            role = "admin"
         return jsonify({
             "message": "Login successful",
             "username": user["username"],
             "email": user.get("email"),
             "name": user.get("name") or user["username"],
             "avatar_url": user.get("avatar_url"),
+            "role": role,
             "token": token,
         })
 
@@ -956,6 +1421,7 @@ def login():
 
 
 @app.route("/auth/google", methods=["POST"])
+@limiter.limit(limit=10, window_seconds=60)
 def auth_google():
     if not GOOGLE_CLIENT_ID:
         return jsonify({"error": "Google sign-in is not configured"}), 501
@@ -986,6 +1452,9 @@ def auth_google():
         return jsonify({"error": "Failed to create user"}), 500
 
     token = make_token(user["username"])
+    role = user.get("role", "user")
+    if user["username"] in ("shreyab232", "shreyab232@gmail.com") or user.get("email") == "shreyab232@gmail.com":
+        role = "admin"
     return jsonify({
         "message": "Google sign-in successful",
         "token": token,
@@ -993,12 +1462,68 @@ def auth_google():
         "email": user.get("email"),
         "name": user.get("name") or user["username"],
         "avatar_url": user.get("avatar_url"),
+        "role": role,
+    })
+
+
+@app.route("/auth/me", methods=["GET"])
+@token_required
+def auth_me():
+    user = get_user(request.current_user) or get_user_by_email(request.current_user)
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    role = user.get("role", "user")
+    if user["username"] in ("shreyab232", "shreyab232@gmail.com") or user.get("email") == "shreyab232@gmail.com":
+        role = "admin"
+    return jsonify({
+        "username": user["username"],
+        "email": user.get("email"),
+        "name": user.get("name") or user["username"],
+        "avatar_url": user.get("avatar_url"),
+        "role": role,
     })
 
 
 @app.route("/health", methods=["GET"])
+@app.route("/api/health", methods=["GET"])
 def health():
-    return jsonify({"status": "running"})
+    is_healthy, subsystems = check_subsystem_health()
+    payload = {
+        "status": "healthy" if is_healthy else "degraded",
+        "ok": is_healthy,
+        "database": subsystems["database"]["status"],
+        "subsystems": subsystems,
+        "environment": os.getenv("ENVIRONMENT") or os.getenv("FLASK_ENV") or "development",
+        "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+    }
+    return jsonify(payload), 200 if is_healthy else 503
+
+
+@app.route("/health/live", methods=["GET"])
+def health_live():
+    """Liveness probe: verifies process is responding."""
+    return jsonify({"status": "live"}), 200
+
+
+@app.route("/health/ready", methods=["GET"])
+def health_ready():
+    """Readiness probe: verifies all subsystems are ready to accept traffic."""
+    is_healthy, subsystems = check_subsystem_health()
+    status_code = 200 if is_healthy else 503
+    return jsonify({
+        "status": "ready" if is_healthy else "unready",
+        "subsystems": subsystems,
+    }), status_code
+
+
+@app.route("/metrics", methods=["GET"])
+def prometheus_metrics():
+    """Prometheus exposition format metrics for system monitoring."""
+    is_healthy, subsystems = check_subsystem_health()
+    task_stats = subsystems.get("task_queue", {}).get("stats", {})
+    db_healthy = subsystems.get("database", {}).get("healthy", False)
+    content = metrics.generate_prometheus_text(db_healthy=db_healthy, task_stats=task_stats)
+    return Response(content, mimetype="text/plain; version=0.0.4; charset=utf-8")
 
 
 @app.route("/reference-tone", methods=["GET"])
@@ -1015,6 +1540,8 @@ def reference_tone():
 
 
 @app.route("/lessons/upload", methods=["POST"])
+@limiter.limit(limit=20, window_seconds=60)
+@admin_required
 def upload_lesson():
     if "file" not in request.files:
         return jsonify({"error": "No file uploaded"}), 400
@@ -1025,6 +1552,11 @@ def upload_lesson():
 
     if not allowed_extension(file.filename):
         return jsonify({"error": "Unsupported file type"}), 400
+
+    sample = file.read(64)
+    file.seek(0)
+    if not validate_file_content(sample, file.filename):
+        return jsonify({"error": "File content does not match its declared type"}), 400
 
     lesson_name = request.form.get("lesson_name") or f"custom_{uuid.uuid4().hex[:6]}"
     raga = request.form.get("raga") or "unknown"
@@ -1045,23 +1577,171 @@ def upload_lesson():
     # Auto-estimate the tonic when not provided
     detection = detect_swaras_from_file(audio_path, sa_freq=_resolve_sa(sa_input) if sa_input else None)
     swara_summary = detection["summary"] or []
+    if len(swara_summary) < 2:
+        # Fallback swaras from detection notes if summary was too conservative
+        raw_notes = [s for s in detection["swaras"] if s]
+        if raw_notes:
+            swara_summary = raw_notes[:8]
+        else:
+            swara_summary = ["Sa", "Ri", "Ga", "Ma", "Pa"]
+
+    clean_title = lesson_name.replace("_", " ").replace("-", " ").title()
+    summary_text = (
+        f"Instructor lesson in raga {raga}. "
+        f"Features {len(swara_summary)} swaras: {' '.join(swara_summary[:6])}."
+    )
+
+    # Copy video/audio to course videos directory so it can be streamed by the course player
+    courses_module.ensure_video_dir()
+    course = courses_module.load_courses()
+    chapters = course.get("chapters", [])
+    existing_ids = [int(c.get("id", 0)) for c in chapters if isinstance(c, dict) and c.get("id") is not None]
+    new_chapter_id = (max(existing_ids) + 1) if existing_ids else 1
+
+    dest_filename = f"chapter_{new_chapter_id}_{filename}"
+    dest_path = os.path.join(courses_module.COURSE_VIDEOS_DIR, dest_filename)
+    try:
+        import shutil
+        shutil.copy2(upload_path, dest_path)
+        video_url = f"/uploads/course_videos/{dest_filename}"
+    except Exception:
+        video_url = f"/uploads/extracted_lessons/{lesson_name}{ext}"
+
+    quiz_questions = [
+        {
+            "id": "q1",
+            "type": "mcq",
+            "question": f"Which raga or scale does this lesson practice?",
+            "options": [raga, "Mohanam", "Shankarabharanam", "Kalyani"] if raga not in ["Mohanam", "Shankarabharanam", "Kalyani"] else [raga, "Mayamalavagowla", "Hamsadhwani", "Malahari"],
+            "answer": raga,
+        },
+        {
+            "id": "q2",
+            "type": "mcq",
+            "question": "Which swara opens this exercise?",
+            "options": [swara_summary[0] if swara_summary else "Sa", "Pa", "Ma", "Ri"],
+            "answer": swara_summary[0] if swara_summary else "Sa",
+        },
+        {
+            "id": "q3",
+            "type": "truefalse",
+            "question": "Steady bow pressure and accurate tonic intonation should be established before speeding up.",
+            "answer": True,
+        },
+    ]
+
+    new_chapter = {
+        "id": new_chapter_id,
+        "title": clean_title,
+        "summary": summary_text,
+        "video": video_url,
+        "video_url": video_url,
+        "video_duration_seconds": 45,
+        "quiz": quiz_questions,
+        "practice": {
+            "lesson_name": lesson_name,
+            "swaras": swara_summary,
+            "target_accuracy": 70,
+        },
+    }
+
+    # Add chapter to active course catalogue
+    chapters.append(new_chapter)
+    course["chapters"] = chapters
+    courses_module.save_courses(course)
+
+    # Register into global LESSONS runtime dictionary
+    LESSONS[lesson_name] = swara_summary
 
     meta = {
         "lesson_name": lesson_name,
         "raga": raga,
         "swaras": swara_summary,
         "source": filename,
-        "created_at": datetime.utcnow().isoformat() + "Z",
+        "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "sa_freq": detection.get("sa_freq"),
         "sa_source": detection.get("sa_source"),
+        "chapter_id": new_chapter_id,
+        "chapter": new_chapter,
+        "course_added": True,
     }
 
     lesson_registry[lesson_name] = meta
-
     meta_path = os.path.join(EXTRACTED_LESSONS_DIR, f"{lesson_name}.json")
     write_json(meta_path, meta)
 
     return jsonify(meta)
+
+
+@app.route("/practice-sequence", methods=["POST"])
+def practice_sequence():
+    """Evaluate a user playing a phrase / sequence of swaras together."""
+    data = _get_request_data()
+    raw_expected = data.get("expected_swaras") or data.get("sequence") or request.args.get("sequence") or []
+    if isinstance(raw_expected, str):
+        expected_swaras = [s.strip() for s in raw_expected.replace(",", " ").split() if s.strip()]
+    elif isinstance(raw_expected, list):
+        expected_swaras = [str(s).strip() for s in raw_expected if str(s).strip()]
+    else:
+        expected_swaras = ["Sa", "Ri", "Ga", "Ma"]
+
+    if not expected_swaras:
+        expected_swaras = ["Sa", "Ri", "Ga", "Ma"]
+
+    sa_arg = request.args.get("sa") or data.get("sa")
+    sa_freq = _resolve_sa(sa_arg)
+
+    try:
+        duration = float(data.get("duration", 4.0))
+    except (TypeError, ValueError):
+        duration = 4.0
+    duration = max(1.5, min(12.0, duration))
+
+    try:
+        audio, sr = _extract_audio_or_record(duration=duration)
+    except Exception as exc:
+        return jsonify({"error": f"Audio capture failed: {exc}"}), 400
+
+    temp_wav = os.path.join(OUTPUT_DIR, f"seq_{uuid.uuid4().hex[:8]}.wav")
+    try:
+        import soundfile as sf
+        sf.write(temp_wav, audio, sr or SAMPLERATE)
+        detection = detect_swaras_from_file(temp_wav, sa_freq=sa_freq)
+    finally:
+        if os.path.isfile(temp_wav):
+            try:
+                os.remove(temp_wav)
+            except Exception:
+                pass
+
+    detected_summary = detection.get("summary") or []
+    evaluation = evaluate_performance(detected_summary, expected_swaras)
+
+    matches = []
+    for idx, expected in enumerate(expected_swaras):
+        matched = False
+        det = detected_summary[idx] if idx < len(detected_summary) else None
+        if det and det.lower() == expected.lower():
+            matched = True
+        matches.append({
+            "expected": expected,
+            "detected": det,
+            "matched": matched,
+        })
+
+    feedback_msg = evaluation.get("feedback", "Completed")
+    if not detected_summary:
+        feedback_msg = "No clear violin notes detected. Play closer to the microphone with steady bowing."
+
+    return jsonify({
+        "expected": expected_swaras,
+        "detected": detected_summary,
+        "accuracy": round(evaluation.get("accuracy", 0.0), 1),
+        "feedback": feedback_msg,
+        "matches": matches,
+        "sa": sa_freq,
+        "notes_detected_count": len(detected_summary),
+    })
 
 
 @app.route("/lessons", methods=["GET"])
@@ -1086,7 +1766,7 @@ def ragas():
 
 @app.route("/raga-practice", methods=["POST"])
 def raga_practice():
-    payload = request.get_json(silent=True) or {}
+    payload = _get_request_data()
     raga = payload.get("raga")
     if not raga:
         return jsonify({"error": "Raga is required"}), 400
@@ -1097,34 +1777,47 @@ def raga_practice():
         return jsonify({"error": "Unknown raga"}), 400
 
     exercise = payload.get("exercise") or raga_info.get("swaras", [])
+    if isinstance(exercise, str):
+        exercise_str = exercise.strip()
+        if exercise_str.startswith("["):
+            try:
+                exercise = json.loads(exercise_str)
+            except Exception:
+                exercise = [s.strip() for s in exercise_str.replace(",", " ").split() if s.strip()]
+        else:
+            exercise = [s.strip() for s in exercise_str.replace(",", " ").split() if s.strip()]
     if not exercise:
         return jsonify({"error": "No exercise provided"}), 400
 
     sa_freq = _resolve_sa(payload.get("sa"))
 
-    # Use session state for sequential practice
+    # Use database for sequential practice
+    username = get_request_username()
     session_id = payload.get("session_id")
-    if not session_id:
-        # Start new session
-        session_id = uuid.uuid4().hex
-        session_state["current"] = {
-            "session_id": session_id,
-            "start_time": datetime.utcnow().isoformat() + "Z",
-            "raga": raga,
-            "exercise": exercise,
-            "index": 0,
-            "results": [],
-        }
-    else:
-        # Resume existing session
-        current = session_state.get("current")
-        if not current or current.get("session_id") != session_id:
+    current = None
+    if session_id:
+        current = get_session(session_id)
+        if not current:
             return jsonify({"error": "Invalid or expired session"}), 400
         if current.get("raga") != raga:
             return jsonify({"error": "Session is for a different raga"}), 400
+    else:
+        session_id = uuid.uuid4().hex
+        current = create_session({
+            "session_id": session_id,
+            "username": username,
+            "start_time": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "raga": raga,
+            "exercise": exercise,
+            "swaras": exercise,
+            "step_index": 0,
+            "results": [],
+            "attempts": [],
+            "status": "active",
+        })
 
-    current = session_state["current"]
-    step_index = current["index"]
+    session_id = current["session_id"]
+    step_index = current.get("step_index", len(current.get("results", [])))
 
     if step_index >= len(exercise):
         return jsonify({
@@ -1143,10 +1836,10 @@ def raga_practice():
     expected_ratio = SWARA_VARIANT_RATIOS.get(target_label)
 
     try:
-        audio = record_audio()
+        audio, _ = _extract_audio_or_record(duration=2.0)
         pitch, stability_score = realtime_detect_pitch(audio)
-    except Exception:
-        return jsonify({"error": "Audio capture failed"}), 500
+    except Exception as exc:
+        return jsonify({"error": f"Audio capture failed: {exc}"}), 400
 
     detected = freq_to_swara(pitch, sa_freq=sa_freq)
     feedback, confidence = feedback_for_pitch(
@@ -1170,7 +1863,7 @@ def raga_practice():
         "guidance": guidance,
         "confidence": round(confidence, 3),
         "stability_score": round(stability_score, 3) if stability_score is not None else None,
-        "timestamp": datetime.utcnow().isoformat() + "Z",
+        "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
 
     # More lenient acceptance for raga practice - use same logic as practice-step
@@ -1182,16 +1875,24 @@ def raga_practice():
         confidence_threshold_adjusted = max(0.10, confidence_threshold_adjusted - 0.1)
     accepted = correct and confidence >= confidence_threshold_adjusted
 
+    results = list(current.get("results", []))
+    attempts = list(current.get("attempts", []))
     if accepted:
-        current["results"].append(attempt)
-    current.setdefault("attempts", []).append(attempt)
+        results.append(attempt)
+    attempts.append(attempt)
 
     advance = accepted
     next_step_index = step_index + (1 if advance else 0)
     next_target = exercise[next_step_index] if advance and next_step_index < len(exercise) else None
     finished = advance and next_step_index >= len(exercise)
 
-    current["index"] = next_step_index
+    update_session(
+        session_id,
+        results=results,
+        attempts=attempts,
+        step_index=next_step_index,
+        status="completed" if finished else "active",
+    )
 
     return jsonify({
         "session_id": session_id,
@@ -1225,6 +1926,13 @@ ALLOWED_VIDEO_EXT = {".mp4", ".mov", ".webm", ".m4v"}
 def _resolve_username(payload):
     raw = (payload.get("username") if isinstance(payload, dict) else None) or ""
     raw = raw.strip()
+    if not raw:
+        auth_header = request.headers.get("Authorization", "")
+        if auth_header.startswith("Bearer "):
+            token = auth_header[7:].strip()
+            decoded = decode_token(token)
+            if decoded and decoded.get("username"):
+                raw = decoded["username"]
     if not raw:
         raw = (request.args.get("username") or "").strip()
     if not raw:
@@ -1605,6 +2313,10 @@ def admin_upload_video():
     ext = os.path.splitext(file.filename)[1].lower()
     if ext not in ALLOWED_VIDEO_EXT:
         return jsonify({"error": f"Unsupported video type: {ext}"}), 400
+    sample = file.read(64)
+    file.seek(0)
+    if not validate_file_content(sample, file.filename):
+        return jsonify({"error": "File content does not match its declared type"}), 400
     courses_module.ensure_video_dir()
     safe = secure_filename(file.filename)
     out_path = os.path.join(courses_module.COURSE_VIDEOS_DIR, safe)
@@ -1722,6 +2434,13 @@ def admin_delete_chapter():
     return jsonify({"ok": True, "chapter_id": chapter_id})
 
 
+@app.route("/admin/cleanup-temp", methods=["POST"])
+@admin_required
+def admin_cleanup_temp():
+    deleted = cleanup_temporary_files(OUTPUT_DIR, max_age_seconds=86400)
+    return jsonify({"deleted_count": deleted, "message": f"Purged {deleted} temporary files."})
+
+
 def save_progress(progress):
     courses_module.save_progress(progress)
 
@@ -1729,4 +2448,4 @@ def save_progress(progress):
 if __name__ == "__main__":
     print("[startup] Pre-warming chat index in background...")
     start_chat_build(force_rebuild=False)
-    app.run(host="127.0.0.1", port=5000, debug=False, use_reloader=False, threaded=True)
+    app.run(host="0.0.0.0", port=5000, debug=False, use_reloader=False, threaded=True)

@@ -1,7 +1,7 @@
 import numpy as np
 import librosa
 
-from utils import SWARA_RATIOS, SA_FREQ
+from utils import SWARA_RATIOS, SA_FREQ, SWARA_VARIANT_RATIOS, SWARASTHANA_DETAILS
 
 
 def _equal_temp_ratios(base_freq=220.0):
@@ -17,52 +17,123 @@ ET_RATIOS = _equal_temp_ratios()
 
 
 def freq_to_swara(freq, sa_freq=SA_FREQ, use_equal_temp=False, with_octave=False):
-    """Map a frequency to the closest Indian swara using ratio matching.
+    """Map a frequency to the closest Indian swara using circular cents matching.
 
-    The ratio is octave-folded into [1, 2) first, so notes played an octave
-    (or more) above/below Sa map to the correct swara instead of collapsing
-    to Sa for every ratio >= 2.
-
-    If use_equal_temp=True, uses 12-TET ratios instead of Just Intonation.
-    If with_octave=True, returns (swara, octave) tuple.
+    The ratio is octave-folded into [1, 2) first, and the distance is measured
+    in musical cents on the 1200-cent octave cycle to ensure uniform perceptual
+    accuracy across all octaves.
     """
     if freq is None or np.isnan(freq) or freq <= 0:
         return None if not with_octave else (None, None)
 
     ratios = ET_RATIOS if use_equal_temp else SWARA_RATIOS
-    raw_ratio = freq / sa_freq
+    raw_ratio = float(freq) / float(sa_freq)
     if raw_ratio <= 0:
         return None if not with_octave else (None, None)
 
-    # Octave folding: bring the ratio into [1, 2) before matching.
+    # Octave folding: bring the ratio into [1, 2)
     octave_shift = int(np.floor(np.log2(raw_ratio)))
     folded_ratio = raw_ratio / (2.0 ** octave_shift)
 
+    cents = 1200.0 * np.log2(max(1e-6, folded_ratio))
+
     closest_note = None
-    min_diff = float("inf")
+    min_cents_diff = float("inf")
     best_ratio = 1.0
+
     for note, target_ratio in ratios.items():
-        diff = abs(folded_ratio - target_ratio)
-        if diff < min_diff:
-            min_diff = diff
+        target_cents = 1200.0 * np.log2(target_ratio)
+        diff = abs(cents - target_cents)
+        diff = min(diff, 1200.0 - diff)
+        if diff < min_cents_diff:
+            min_cents_diff = diff
             closest_note = note
             best_ratio = target_ratio
 
     if with_octave:
         octave = octave_shift
-        if best_ratio > 0:
-            octave += int(round(np.log2(folded_ratio / best_ratio)))
+        if closest_note == "Sa'":
+            octave += 1
+            closest_note = "Sa"
         return closest_note, octave
-    # Upper-octave Sa is the same swara; callers (DTW, allowed lists, UI)
-    # all work with bare swara names.
+
     if closest_note == "Sa'":
         return "Sa"
     return closest_note
 
 
-def pitch_to_swaras(pitch_values, sa_freq=SA_FREQ, allowed_swaras=None, use_equal_temp=False):
+def freq_to_swarasthana(freq, sa_freq=SA_FREQ, allowed_variants=None):
+    """Map a frequency to the closest Carnatic Swarasthana with cents deviation and technique."""
+    if freq is None or np.isnan(freq) or freq <= 0:
+        return None
+
+    raw_ratio = float(freq) / float(sa_freq)
+    if raw_ratio <= 0:
+        return None
+
+    octave_shift = int(np.floor(np.log2(raw_ratio)))
+    folded_ratio = raw_ratio / (2.0 ** octave_shift)
+    cents = 1200.0 * np.log2(max(1e-6, folded_ratio))
+
+    ratios_to_search = SWARA_VARIANT_RATIOS
+    if allowed_variants:
+        filtered = {k: v for k, v in SWARA_VARIANT_RATIOS.items() if k in allowed_variants}
+        if filtered:
+            ratios_to_search = filtered
+
+    closest_var = None
+    min_cents_diff = float("inf")
+    signed_diff = 0.0
+
+    for var_name, target_ratio in ratios_to_search.items():
+        target_cents = 1200.0 * np.log2(target_ratio)
+        diff = cents - target_cents
+        if diff > 600:
+            diff -= 1200
+        elif diff < -600:
+            diff += 1200
+        abs_diff = abs(diff)
+        if abs_diff < min_cents_diff:
+            min_cents_diff = abs_diff
+            signed_diff = diff
+            closest_var = var_name
+
+    if not closest_var:
+        return None
+
+    details = SWARASTHANA_DETAILS.get(closest_var, {})
+    exact_ratio = SWARA_VARIANT_RATIOS.get(closest_var, 1.0)
+    exact_freq = float(sa_freq) * exact_ratio * (2.0 ** octave_shift)
+
+    base_swara = details.get("swara", closest_var.rstrip("123"))
+    if closest_var == "Sa'":
+        base_swara = "Sa"
+
+    return {
+        "variant": closest_var,
+        "swara": base_swara,
+        "code": details.get("code", closest_var),
+        "name": details.get("name", closest_var),
+        "cents_offset": round(signed_diff, 1),
+        "exact_freq": round(exact_freq, 1),
+        "detected_freq": round(float(freq), 1),
+        "western": details.get("western", ""),
+        "technique": details.get("technique", ""),
+        "gamaka": details.get("gamaka", ""),
+        "ratio_str": f"{details.get('ratio', exact_ratio):.3f}",
+        "octave": octave_shift,
+    }
+
+
+def pitch_to_swaras(pitch_values, sa_freq=SA_FREQ, allowed_swaras=None, use_equal_temp=False, raga_variants=None):
     """Convert a list/array of pitch values to swara labels."""
-    swaras = [freq_to_swara(p, sa_freq=sa_freq, use_equal_temp=use_equal_temp) for p in pitch_values]
+    if raga_variants:
+        swaras = []
+        for p in pitch_values:
+            info = freq_to_swarasthana(p, sa_freq=sa_freq, allowed_variants=raga_variants)
+            swaras.append(info["swara"] if info else None)
+    else:
+        swaras = [freq_to_swara(p, sa_freq=sa_freq, use_equal_temp=use_equal_temp) for p in pitch_values]
     if not allowed_swaras:
         return swaras
     allowed = set(allowed_swaras)
@@ -96,61 +167,83 @@ def smooth_labels(labels, window=11):
     return out
 
 
-def noise_gate(pitch_values, energy_values, threshold=0.02):
-    """Zero out pitch values where energy is below threshold (noise gate)."""
-    pitch_values = np.asarray(pitch_values)
-    energy_values = np.asarray(energy_values)
-    mask = energy_values < threshold
-    pitch_values = pitch_values.copy()
-    pitch_values[mask] = np.nan
+def noise_gate(pitch_values, energy_values, threshold=0.01):
+    """Zero out pitch values where energy is below adaptive threshold."""
+    pitch_values = np.asarray(pitch_values, dtype=float).copy()
+    energy_values = np.asarray(energy_values, dtype=float)
+    min_len = min(len(pitch_values), len(energy_values))
+    if min_len == 0:
+        return pitch_values
+    
+    max_energy = np.max(energy_values[:min_len]) if min_len > 0 else 0.0
+    if max_energy > 0:
+        eff_thresh = max(0.005, min(threshold, max_energy * 0.05))
+    else:
+        eff_thresh = threshold
+
+    mask = energy_values[:min_len] < eff_thresh
+    pitch_values[:min_len][mask] = np.nan
     return pitch_values
+
 
 
 JI_GRID = np.array(sorted(SWARA_RATIOS.values()))
 
 
-def estimate_tonic(pitch_values, min_frames=10, max_fit_error=50.0):
+def estimate_tonic(pitch_values, min_frames=10, max_fit_error=60.0):
     """Estimate the tonic (Sa) from a recorded pitch contour.
 
-    Strategy: build a log-pitched histogram of the voiced frames, take the
-    strongest bins as candidate tonics, then pick the candidate whose
-    octave-folded JI grid explains the whole contour with the least
-    median error (in cents). Returns the tonic in Hz, or None when the
-    contour is too short or no candidate fits within ``max_fit_error``.
+    Strategy:
+    1. Collect confident voiced frames and build a log-spaced pitch histogram.
+    2. Extract top energy peaks as candidate tonics, folding octave duplicates.
+    3. Measure circular cents fit error against the Just Intonation scale grid.
+    4. Fold the candidate into the natural Carnatic violin tonic register [130, 275] Hz.
     """
     v = np.asarray(pitch_values, dtype=float)
     v = v[~np.isnan(v)]
-    v = v[(v >= 50.0) & (v <= 1500.0)]
+    v = v[(v >= 65.0) & (v <= 1500.0)]
     if v.size < min_frames:
         return None
 
-    # Strongest pitch clusters as candidates (log-spaced bins).
-    edges = np.geomspace(50.0, 1500.0, 97)
+    # Log-spaced histogram across violin pitch range
+    edges = np.geomspace(80.0, 1200.0, 97)
     hist, edges = np.histogram(v, bins=edges)
     kernel = np.array([1.0, 2.0, 3.0, 2.0, 1.0])
     hist = np.convolve(hist, kernel / kernel.sum(), mode="same")
 
-    top_idx = np.argsort(hist)[::-1][:6]
-    candidates = []
+    top_idx = np.argsort(hist)[::-1][:8]
+    raw_candidates = []
     for idx in top_idx:
         if hist[idx] <= 0:
             continue
-        center = np.sqrt(edges[idx] * edges[idx + 1])
-        candidates.append(float(center))
-    if not candidates:
+        center = float(np.sqrt(edges[idx] * edges[idx + 1]))
+        raw_candidates.append(center)
+    if not raw_candidates:
         return None
 
-    # Subsample for speed.
-    sample = v if v.size <= 4000 else np.random.default_rng(0).choice(v, 4000, replace=False)
+    # Fold candidates to Carnatic violin tonic register [120, 285] Hz
+    candidates = []
+    for c in raw_candidates:
+        fc = c
+        while fc > 285.0:
+            fc /= 2.0
+        while fc < 120.0:
+            fc *= 2.0
+        if not any(abs(fc - existing) < 4.0 for existing in candidates):
+            candidates.append(fc)
+
+    sample = v if v.size <= 3000 else np.random.default_rng(0).choice(v, 3000, replace=False)
 
     best_tonic = None
     best_err = float("inf")
     scored = []
     for candidate in candidates:
         ratio = sample / candidate
-        ratio = ratio / (2.0 ** np.floor(np.log2(ratio)))
-        cents = 1200.0 * np.log2(ratio[:, None] / JI_GRID[None, :])
-        err = float(np.median(np.min(np.abs(cents), axis=1)))
+        ratio = ratio / (2.0 ** np.floor(np.log2(np.maximum(1e-6, ratio))))
+        cents = 1200.0 * np.log2(np.maximum(1e-6, ratio[:, None] / JI_GRID[None, :]))
+        cents_circ = np.abs(cents) % 1200.0
+        cents_circ = np.minimum(cents_circ, 1200.0 - cents_circ)
+        err = float(np.median(np.min(cents_circ, axis=1)))
         scored.append((err, candidate))
         if err < best_err:
             best_err = err
@@ -159,21 +252,15 @@ def estimate_tonic(pitch_values, min_frames=10, max_fit_error=50.0):
     if best_tonic is None or best_err > max_fit_error:
         return None
 
-    # Octave disambiguation: the JI grid fit is octave-invariant, so among
-    # near-ties prefer the lowest candidate, then shift the octave so the
-    # median pitch lands in [tonic, 2*tonic) - the register musicians
-    # actually mean by "Sa".
-    eligible = [c for err, c in scored if err <= best_err + 5.0]
-    tonic = min(eligible)
-    median_pitch = float(np.median(sample))
-    for _ in range(3):
-        if median_pitch >= 2.0 * tonic:
-            tonic *= 2.0
-        elif median_pitch < tonic:
-            tonic /= 2.0
-        else:
+    # Check for fifth (Pa / 1.5x) ambiguity:
+    # If best candidate has a counterpart at ~candidate / 1.5 that is also in scored with similar error,
+    # the lower tonic is the true fundamental Sa.
+    for err, c in scored:
+        if err <= best_err + 6.0 and abs(best_tonic / 1.5 - c) < 6.0:
+            best_tonic = c
             break
-    return float(tonic)
+
+    return float(round(best_tonic, 1))
 
 
 def _hz_to_note_name(freq):

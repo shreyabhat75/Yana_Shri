@@ -8,6 +8,7 @@ import { practiceStep, saveSession, startSession, getReferenceToneUrl } from "..
 import { useToast } from "../components/ToastProvider.jsx";
 import useCalibration from "../hooks/useCalibration.js";
 import AnimatedWave from "../components/AnimatedWave.jsx";
+import useAudioRecorder from "../hooks/useAudioRecorder.js";
 
 const statusMap = {
   Correct: "success",
@@ -17,12 +18,14 @@ const statusMap = {
 };
 
 const Practice = () => {
+  const recorder = useAudioRecorder();
   const [listening, setListening] = useState(false);
   const [feedback, setFeedback] = useState("Awaiting input");
   const [guidance, setGuidance] = useState("");
   const [target, setTarget] = useState("Sa");
   const [progress, setProgress] = useState({ current: 0, total: 5 });
   const [sessionActive, setSessionActive] = useState(false);
+  const [sessionId, setSessionId] = useState(null);
   const [lesson, setLesson] = useState(["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni", "Sa'"]);
   const [selectedLesson, setSelectedLesson] = useState("lesson1");
   const [confidence, setConfidence] = useState(null);
@@ -52,6 +55,9 @@ const Practice = () => {
   const handleStartSession = async () => {
     try {
       const data = await startSession(selectedLesson);
+      if (data?.session_id) {
+        setSessionId(data.session_id);
+      }
       setLesson(data.swaras || lesson);
       setTarget(data.swaras ? data.swaras[0] : "Sa");
       setProgress({ current: 0, total: data.swaras?.length || 8 });
@@ -72,11 +78,27 @@ const Practice = () => {
     setListening(true);
     setGuidance("");
     try {
+      let audioBlob = null;
+      const targetDuration = longNote ? 3.0 : 2.0;
+
+      // Capture audio from client's microphone
+      if (typeof window !== "undefined" && navigator?.mediaDevices?.getUserMedia) {
+        setFeedback("Listening to your violin...");
+        const clip = await recorder.recordClip(targetDuration);
+        audioBlob = clip?.blob || null;
+      }
+
+      setFeedback("Analyzing swara...");
       const data = await practiceStep({
+        audioBlob,
         retries,
-        duration: longNote ? 3.0 : 2.0,
+        duration: targetDuration,
         sa: calibration.saFreq ?? undefined,
+        session_id: sessionId || undefined,
       });
+      if (data?.session_id) {
+        setSessionId(data.session_id);
+      }
       setFeedback(data.feedback || "Awaiting input");
       setTarget(data.target || target);
       setGuidance(data.guidance || "");
@@ -111,16 +133,16 @@ const Practice = () => {
         }
       }
     } catch (error) {
-      const msg = error?.response?.data?.error;
+      const msg = error?.response?.data?.error || error?.message;
       if (msg?.includes("No active session")) {
         setFeedback("Session expired");
         setGuidance("Start a new session by clicking 'Start Session'.");
-      } else if (msg?.includes("Audio capture")) {
+      } else if (msg?.includes("Microphone") || msg?.includes("permission") || msg?.includes("Audio capture")) {
         setFeedback("Mic error");
-        setGuidance("The server could not access the microphone. Ensure the server has mic permissions.");
+        setGuidance("Please ensure microphone permissions are granted in your browser.");
       } else {
         setFeedback("Backend offline");
-        setGuidance("Make sure the Flask server is running on port 5000.");
+        setGuidance("Make sure the backend server is running.");
       }
     } finally {
       setListening(false);
@@ -129,8 +151,9 @@ const Practice = () => {
 
   const handleEndSession = async () => {
     try {
-      await saveSession();
+      await saveSession(sessionId ? { session_id: sessionId } : {});
       setSessionActive(false);
+      setSessionId(null);
       notify("Session saved");
     } catch (error) {
       notify("Failed to save session");

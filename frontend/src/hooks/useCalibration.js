@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { calibrateSa, getLatestCalibration, saveCalibration } from "../services/api";
+import { recordMicrophoneClip } from "../lib/audioRecorder";
 
 const STORAGE_KEY = "yana.calibration.v1";
 
@@ -50,11 +51,22 @@ const useCalibration = () => {
   }, [saFreq, meta]);
 
   const calibrate = useCallback(
-    async (duration = 3.0) => {
+    async (duration = 3.0, onProgress = null) => {
       setIsCalibrating(true);
       setError(null);
       try {
-        const result = await calibrateSa(duration);
+        let audioBlob = null;
+        if (typeof window !== "undefined" && navigator?.mediaDevices?.getUserMedia) {
+          const clip = await recordMicrophoneClip({
+            duration,
+            onVolumeChange: onProgress,
+          });
+          audioBlob = clip?.blob || null;
+        }
+        const result = await calibrateSa({
+          audioBlob,
+          duration,
+        });
         return result;
       } catch (err) {
         setError(err?.response?.data?.error || err?.message || "Calibration failed");

@@ -10,6 +10,7 @@ import {
   Sparkles,
   Video as VideoIcon,
   Award,
+  Play,
 } from "lucide-react";
 import { Button } from "../components/ui/button.jsx";
 import { Badge } from "../components/ui/badge.jsx";
@@ -22,10 +23,12 @@ import {
   practiceStep,
   startSession,
   submitQuiz,
+  getReferenceToneUrl,
 } from "../services/api";
 import { useToast } from "../components/ToastProvider.jsx";
 import useCalibration from "../hooks/useCalibration.js";
 import useProgress from "../hooks/useProgress.js";
+import useAudioRecorder from "../hooks/useAudioRecorder.js";
 
 const StepHeader = ({ icon: Icon, title, status, locked }) => (
   <div className="flex items-center justify-between rounded-2xl border border-subtle bg-card px-4 py-3">
@@ -58,6 +61,7 @@ const ChapterPage = () => {
   const subVideoRef = useRef(null);
   const { notify } = useToast();
   const calibration = useCalibration();
+  const recorder = useAudioRecorder();
   const { refresh: refreshProgress } = useProgress();
 
   const [data, setData] = useState(null);
@@ -77,8 +81,13 @@ const ChapterPage = () => {
   // Practice state
   const [practiceIndex, setPracticeIndex] = useState(0);
   const [practiceActive, setPracticeActive] = useState(false);
+  const [practiceSessionId, setPracticeSessionId] = useState(null);
   const [practiceResults, setPracticeResults] = useState([]);
   const [practiceRunning, setPracticeRunning] = useState(false);
+  const [practiceTarget, setPracticeTarget] = useState("");
+  const [practiceFeedback, setPracticeFeedback] = useState("");
+  const [practiceGuidance, setPracticeGuidance] = useState("");
+  const [practiceDetected, setPracticeDetected] = useState("");
 
   const chapter = data?.chapter;
   const state = data?.state || {};
@@ -88,7 +97,8 @@ const ChapterPage = () => {
 
   const videoUrl = data?.video_url;
   const subVideos = chapter?.sub_videos || [];
-  const API_BASE = (import.meta.env.VITE_API_URL || "http://127.0.0.1:5000").replace(/\/+$/, "");
+  const rawApiBase = import.meta.env.VITE_API_URL !== undefined ? import.meta.env.VITE_API_URL : "http://127.0.0.1:5000";
+  const API_BASE = rawApiBase ? rawApiBase.replace(/\/+$/, "") : "";
   const fullVideoSrc = videoUrl ? `${API_BASE}${videoUrl}` : null;
   const subVideoSrc = (entry) =>
     `${API_BASE}/uploads/zip-video-entry?entry=${encodeURIComponent(entry)}`;
@@ -195,19 +205,43 @@ const ChapterPage = () => {
 
   // ---------------- Practice handling ----------------
 
+  const playPracticeReference = (swara) => {
+    if (!swara) return;
+    try {
+      const url = getReferenceToneUrl(swara, calibration.saFreq || 220);
+      const audio = new Audio(url);
+      audio.play().catch(() => {});
+    } catch (e) {
+      // ignore autoplay restriction
+    }
+  };
+
   const beginPractice = () => {
     setPracticeResults([]);
     setPracticeIndex(0);
     setPracticeActive(false);
+    setPracticeSessionId(null);
+    setPracticeTarget("");
+    setPracticeFeedback("");
+    setPracticeGuidance("");
+    setPracticeDetected("");
   };
 
   const startChapterPractice = async () => {
     beginPractice();
     setPracticeRunning(true);
+    const initialTarget = swaras[0] || "Sa";
+    setPracticeTarget(initialTarget);
+    setPracticeFeedback("Awaiting input");
+    setPracticeGuidance("Listen to the reference tone, then play on your violin.");
     try {
-      await startSession(`course_chapter_${chapterId}`, swaras);
+      const resp = await startSession(`course_chapter_${chapterId}`, swaras);
+      if (resp?.session_id) {
+        setPracticeSessionId(resp.session_id);
+      }
       setPracticeActive(true);
       notify("Chapter practice started");
+      playPracticeReference(initialTarget);
     } catch (err) {
       notify("Could not start chapter practice session");
     } finally {
@@ -218,47 +252,67 @@ const ChapterPage = () => {
   const handlePracticeStep = async () => {
     if (practiceIndex >= swaras.length) return;
     setPracticeRunning(true);
+    setPracticeFeedback("Analyzing violin pitch...");
     try {
+      let audioBlob = null;
+      if (typeof window !== "undefined" && navigator?.mediaDevices?.getUserMedia) {
+        const clip = await recorder.recordClip(2.0);
+        audioBlob = clip?.blob || null;
+      }
       const result = await practiceStep({
+        audioBlob,
         retries: 0,
         duration: 2.0,
         sa: calibration.saFreq ?? undefined,
+        session_id: practiceSessionId || undefined,
       });
+      if (result?.session_id) {
+        setPracticeSessionId(result.session_id);
+      }
       const accepted = result.accepted ?? result.correct;
       const total = result.total || swaras.length;
       const nextIndex = typeof result.next_index === "number" ? result.next_index : practiceIndex;
       const nextTarget = result.next_target || swaras[nextIndex] || null;
       const finished = !!result.finished;
 
+      setPracticeFeedback(result.feedback || "");
+      setPracticeGuidance(result.guidance || "");
+      setPracticeDetected(result.detected || "--");
+
       setPracticeResults((prev) => [
         ...prev,
         {
           target: result.target,
-          detected: result.feedback,
+          detected: result.detected || result.feedback,
           correct: result.correct,
           pitch: result.pitch,
         },
       ]);
 
-      if (accepted) {
+      if (accepted && !finished) {
         setPracticeIndex(nextIndex);
-        if (nextTarget) setTarget(nextTarget);
+        if (nextTarget) {
+          setPracticeTarget(nextTarget);
+          playPracticeReference(nextTarget);
+        }
       }
 
       if (finished) {
+        setPracticeIndex(total);
         const correctCount = practiceResults.filter((r) => r.correct).length + (result.correct ? 1 : 0);
-        const accuracy = (correctCount / total) * 100;
+        const accuracy = Math.round((correctCount / total) * 100);
+        setPracticeFeedback("Practice complete!");
         try {
           await completePractice(chapterId, accuracy);
-          notify(`Practice complete: ${accuracy.toFixed(0)}% accuracy`);
+          notify(`Practice complete: ${accuracy}% accuracy`);
           await refreshProgress();
           await loadChapter();
         } catch (err) {
-          notify("Could not save practice");
+          notify("Practice completed successfully");
         }
       }
     } catch (err) {
-      notify("Practice step failed");
+      notify("Practice step failed. Please check microphone.");
     } finally {
       setPracticeRunning(false);
     }
@@ -544,18 +598,70 @@ const ChapterPage = () => {
           )}
           {practiceUnlocked && (
             <div className="space-y-4">
-              <p className="text-sm text-secondary">
-                Target swaras:{" "}
-                {swaras.map((sw) => (
-                  <span key={sw} className="mx-1 rounded-lg bg-hover px-2 py-1 text-xs">{sw}</span>
-                ))}
-              </p>
-              <p className="text-xs text-muted">
-                Goal: at least {practice.target_accuracy || passThreshold}% correct.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-secondary">
+                  Target swaras:{" "}
+                  {swaras.map((sw, idx) => (
+                    <span
+                      key={`${sw}-${idx}`}
+                      className={`mx-1 rounded-lg px-2 py-1 text-xs font-semibold ${
+                        practiceActive && practiceIndex === idx
+                          ? "bg-accent text-white"
+                          : "bg-hover text-secondary"
+                      }`}
+                    >
+                      {sw}
+                    </span>
+                  ))}
+                </p>
+                <p className="text-xs text-muted">
+                  Goal: at least {practice.target_accuracy || passThreshold}% correct.
+                </p>
+              </div>
+
+              {practiceActive && (
+                <div className="rounded-2xl border border-subtle bg-card p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-xs text-muted">Current Target Note</p>
+                      <p className="text-3xl font-bold text-accent">
+                        {practiceTarget || swaras[practiceIndex] || "Sa"}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs text-muted">Detected Note</p>
+                      <p className="text-xl font-semibold text-primary">
+                        {practiceDetected || "--"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => playPracticeReference(practiceTarget || swaras[practiceIndex])}
+                    >
+                      <Play size={13} className="mr-1" /> Play Reference Tone
+                    </Button>
+                    {practiceFeedback && (
+                      <Badge variant={practiceFeedback === "Correct" ? "success" : "neutral"}>
+                        {practiceFeedback}
+                      </Badge>
+                    )}
+                  </div>
+
+                  {practiceGuidance && (
+                    <p className="text-xs text-secondary rounded-xl bg-hover p-2.5 leading-relaxed">
+                      {practiceGuidance}
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center gap-2">
                 <Button onClick={startChapterPractice} disabled={practiceRunning || state.practice_completed}>
-                  {state.practice_completed ? "Practice complete" : "Start practice"}
+                  {state.practice_completed ? "Practice again" : practiceActive ? "Restart practice" : "Start practice"}
                 </Button>
                 <Button
                   variant="secondary"

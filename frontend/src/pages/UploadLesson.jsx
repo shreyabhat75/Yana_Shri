@@ -11,6 +11,7 @@ const UploadLesson = () => {
   const [file, setFile] = useState(null);
   const [lessonName, setLessonName] = useState("custom_lesson");
   const [raga, setRaga] = useState("unknown");
+  const [saInput, setSaInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [lessons, setLessons] = useState([]);
   const { notify } = useToast();
@@ -37,11 +38,15 @@ const UploadLesson = () => {
 
     setLoading(true);
     try {
-      const data = await uploadLesson(file, { lesson_name: lessonName, raga });
-      notify("Lesson generated successfully.");
+      const data = await uploadLesson(file, {
+        lesson_name: lessonName,
+        raga,
+        sa: saInput ? parseFloat(saInput) : undefined,
+      });
+      notify("Lesson generated and added to Courses catalogue!");
       setLessons((prev) => [data, ...prev]);
     } catch (error) {
-      notify("Failed to upload lesson.");
+      notify("Failed to upload lesson. Ensure you are logged in as Admin.");
     } finally {
       setLoading(false);
     }
@@ -67,8 +72,7 @@ const UploadLesson = () => {
       <section>
         <h2 className="font-display text-3xl font-semibold text-primary">Upload Lesson</h2>
         <p className="text-secondary">
-          Upload a tutorial recording and let the system generate a custom
-          swara lesson.
+          Upload a tutorial recording to generate structured swara exercises, quizzes, and course chapters.
         </p>
       </section>
 
@@ -81,7 +85,7 @@ const UploadLesson = () => {
               onChange={(event) => setFile(event.target.files[0])}
               className="w-full rounded-2xl border border-subtle bg-input p-3 text-secondary"
             />
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-3">
               <input
                 value={lessonName}
                 onChange={(event) => setLessonName(event.target.value)}
@@ -94,18 +98,24 @@ const UploadLesson = () => {
                 placeholder="Raga (optional)"
                 className="rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary"
               />
+              <input
+                value={saInput}
+                onChange={(event) => setSaInput(event.target.value)}
+                placeholder="Tonic Sa Hz (e.g. 220)"
+                className="rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary"
+              />
             </div>
           </div>
           <div className="flex flex-col justify-between gap-3 rounded-2xl border border-subtle bg-card p-4">
             <div>
               <p className="text-sm text-secondary">Supported formats</p>
-              <p className="text-lg font-semibold text-primary">MP4, WAV, MP3</p>
+              <p className="text-lg font-semibold text-primary">MP4, MOV, WAV, MP3</p>
               <p className="text-xs text-muted">
-                We will extract swaras and build a lesson automatically.
+                Extracts pitch contour, generates quiz & practice, and adds into Courses.
               </p>
             </div>
             <Button onClick={handleUpload} disabled={loading}>
-              {loading ? "Processing..." : "Generate Lesson"}
+              {loading ? "Analyzing & Generating..." : "Generate & Add to Courses"}
             </Button>
           </div>
         </CardContent>
@@ -128,16 +138,26 @@ const UploadLesson = () => {
                     <div>
                       <h4 className="text-lg font-semibold text-primary">{lesson.lesson_name}</h4>
                       <p className="text-xs text-muted">
-                        Raga: {lesson.raga}
+                        Raga: {lesson.raga} {lesson.chapter_id ? `• Chapter ${lesson.chapter_id}` : ""}
                       </p>
                     </div>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => handlePractice(lesson)}
-                    >
-                      Practice This Lesson
-                    </Button>
+                    <div className="flex gap-2">
+                      {lesson.chapter_id ? (
+                        <Button
+                          size="sm"
+                          onClick={() => navigate(`/courses/${lesson.chapter_id}`)}
+                        >
+                          View in Courses
+                        </Button>
+                      ) : null}
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => handlePractice(lesson)}
+                      >
+                        Practice
+                      </Button>
+                    </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {(lesson.swaras || []).slice(0, 10).map((swara, index) => (

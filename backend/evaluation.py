@@ -68,8 +68,9 @@ def evaluate_performance(detected_swaras, expected_swaras, use_cents=False):
             "feedback": "No detectable pitch",
         }
 
-    max_possible = max(1, len(detected_numeric), len(expected_numeric))
-    accuracy = max(0.0, 100.0 - (distance / max_possible * 100.0))
+    max_steps = max(1, len(detected_numeric), len(expected_numeric))
+    max_possible_dist = max_steps * max(1, len(SWARA_ORDER) - 1)
+    accuracy = max(0.0, 100.0 * (1.0 - (distance / max_possible_dist)))
 
     if accuracy >= 85:
         feedback = "Excellent"

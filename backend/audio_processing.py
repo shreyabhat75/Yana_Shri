@@ -1,4 +1,6 @@
 import os
+import io
+import base64
 import numpy as np
 import librosa
 import matplotlib
@@ -24,6 +26,88 @@ def extract_audio(video_path, output_audio_path, overwrite=True):
     return output_audio_path
 
 
+def load_audio_from_bytes(data, sr=22050):
+    """Load an in-memory audio payload (bytes, bytearray, or base64 str) as mono float32."""
+    if data is None:
+        raise ValueError("Audio data is None")
+
+    if isinstance(data, str):
+        data = data.strip()
+        if not data:
+            raise ValueError("Audio base64 string is empty")
+        if "," in data:
+            data = data.split(",", 1)[1]
+        raw_bytes = base64.b64decode(data)
+    elif isinstance(data, (bytes, bytearray)):
+        raw_bytes = bytes(data)
+    elif hasattr(data, "read"):
+        raw_bytes = data.read()
+    else:
+        raise ValueError(f"Unsupported audio data type: {type(data)}")
+
+    if not raw_bytes:
+        raise ValueError("Audio data is empty")
+
+    buf = io.BytesIO(raw_bytes)
+    try:
+        y, sample_rate = librosa.load(buf, sr=sr, mono=True)
+    except Exception as exc:
+        buf.seek(0)
+        try:
+            import soundfile as sf
+            y, file_sr = sf.read(buf, dtype="float32")
+            if y.ndim > 1:
+                y = np.mean(y, axis=1)
+            if sr is not None and file_sr != sr:
+                y = librosa.resample(y, orig_sr=file_sr, target_sr=sr)
+                sample_rate = sr
+            else:
+                sample_rate = file_sr
+        except Exception:
+            raise ValueError(f"Could not decode audio payload: {exc}")
+
+    if y is None or len(y) == 0:
+        raise ValueError("Decoded audio signal is empty")
+
+    return y.astype(np.float32), sample_rate
+
+
+def extract_audio_from_request(req, sr=22050):
+    """
+    Extracts and decodes audio array from Flask request.
+    Supports:
+      1. Multipart file ('audio', 'file')
+      2. Form field ('audio_base64', 'audio')
+      3. JSON body ('audio_base64', 'audio', 'audio_data')
+      4. Raw audio bytes in request body
+    Returns:
+      (audio_array, sample_rate) or (None, None) if no audio was sent.
+    """
+    if req.files:
+        for key in ("audio", "file", "sound", "recording"):
+            if key in req.files:
+                file_obj = req.files[key]
+                if file_obj and file_obj.filename:
+                    return load_audio_from_bytes(file_obj.read(), sr=sr)
+
+    json_data = req.get_json(silent=True)
+    if isinstance(json_data, dict):
+        for key in ("audio_base64", "audio", "audio_data", "sound_base64"):
+            if key in json_data and json_data[key]:
+                return load_audio_from_bytes(json_data[key], sr=sr)
+
+    if req.form:
+        for key in ("audio_base64", "audio", "audio_data"):
+            if key in req.form and req.form[key]:
+                return load_audio_from_bytes(req.form[key], sr=sr)
+
+    content_type = (req.content_type or "").lower()
+    if (content_type.startswith("audio/") or content_type == "application/octet-stream") and req.data:
+        return load_audio_from_bytes(req.data, sr=sr)
+
+    return None, None
+
+
 def load_audio(audio_path, sr=22050):
     """Load an audio file as mono signal."""
     y, sample_rate = librosa.load(audio_path, sr=sr, mono=True)
@@ -32,15 +116,84 @@ def load_audio(audio_path, sr=22050):
     return y, sample_rate
 
 
-def detect_pitch(y, sr, fmin="C2", fmax="C7"):
-    """Detect pitch values using the YIN algorithm."""
-    pitch = librosa.yin(
-        y,
-        fmin=librosa.note_to_hz(fmin),
-        fmax=librosa.note_to_hz(fmax),
-    )
-    pitch = np.where(pitch > 0, pitch, np.nan)
-    return pitch
+def detect_pitch(y, sr, fmin="C3", fmax="C6", hop_length=512):
+    """Detect pitch values using pyin with probabilistic tracking and silence masking.
+    Falls back gracefully to librosa.yin with adaptive noise gating if pyin fails.
+    """
+    min_hz = float(librosa.note_to_hz(fmin) if isinstance(fmin, str) else fmin)
+    max_hz = float(librosa.note_to_hz(fmax) if isinstance(fmax, str) else fmax)
+    min_hz = max(65.0, min_hz)
+    max_hz = min(1500.0, max_hz)
+
+    rms = librosa.feature.rms(y=y, hop_length=hop_length)[0]
+    max_rms = float(np.max(rms)) if len(rms) > 0 else 0.0
+    silence_thresh = max(0.005, max_rms * 0.04)
+
+    try:
+        f0, voiced_flag, _ = librosa.pyin(
+            y,
+            fmin=min_hz,
+            fmax=max_hz,
+            sr=sr,
+            hop_length=hop_length,
+        )
+        if len(rms) != len(f0):
+            rms_interp = np.interp(np.linspace(0, 1, len(f0)), np.linspace(0, 1, len(rms)), rms)
+        else:
+            rms_interp = rms
+        pitch = np.where(voiced_flag & (rms_interp >= silence_thresh), f0, np.nan)
+        return pitch
+    except Exception:
+        pitch = librosa.yin(
+            y,
+            fmin=min_hz,
+            fmax=max_hz,
+            sr=sr,
+            hop_length=hop_length,
+            trough_threshold=0.15,
+        )
+        if len(rms) != len(pitch):
+            rms_interp = np.interp(np.linspace(0, 1, len(pitch)), np.linspace(0, 1, len(rms)), rms)
+        else:
+            rms_interp = rms
+        pitch = np.where(rms_interp >= silence_thresh, pitch, np.nan)
+        return pitch
+
+
+def segment_notes(pitch, times, hop_length=512, sr=22050, min_note_duration=0.18):
+    """Segment continuous pitch contour into discrete note events.
+    Handles both staccato/bow-lift (silence between notes) and legato transitions
+    (pitch step changes > 110 cents). Filters out noise blips shorter than min_note_duration.
+    """
+    min_frames = max(3, int(min_note_duration * sr / hop_length))
+    notes = []
+    curr_frames = []
+
+    for t, p in zip(times, pitch):
+        if p is None or np.isnan(p) or p <= 0:
+            if len(curr_frames) >= min_frames:
+                notes.append(curr_frames)
+            curr_frames = []
+            continue
+
+        if not curr_frames:
+            curr_frames.append((t, p))
+        else:
+            med_p = np.median([x[1] for x in curr_frames])
+            cents_diff = abs(1200.0 * np.log2(p / med_p))
+            if cents_diff > 110.0:  # step to new note (> semitone)
+                if len(curr_frames) >= min_frames:
+                    notes.append(curr_frames)
+                curr_frames = [(t, p)]
+            else:
+                curr_frames.append((t, p))
+
+    if len(curr_frames) >= min_frames:
+        notes.append(curr_frames)
+
+    return notes
+
+
 
 
 def smooth_pitch(pitch_values, window_size=5):

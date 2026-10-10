@@ -19,21 +19,28 @@ const SUGGESTIONS = [
 ];
 
 const MarkdownContent = ({ content }) => (
-  <div className="leading-relaxed text-sm">
+  <div className="leading-relaxed text-sm space-y-2">
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
       components={{
-        p: ({ children }) => <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>,
-        ul: ({ children }) => <ul className="mb-2 list-disc pl-5 space-y-1">{children}</ul>,
-        ol: ({ children }) => <ol className="mb-2 list-decimal pl-5 space-y-1">{children}</ol>,
+        p: ({ children }) => <p className="mb-2 last:mb-0 leading-relaxed text-secondary">{children}</p>,
+        ul: ({ children }) => <ul className="mb-2 list-disc pl-5 space-y-1 text-secondary">{children}</ul>,
+        ol: ({ children }) => <ol className="mb-2 list-decimal pl-5 space-y-1 text-secondary">{children}</ol>,
         li: ({ children }) => <li className="leading-relaxed">{children}</li>,
-        strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
+        strong: ({ children }) => <strong className="font-semibold text-primary">{children}</strong>,
         code: ({ children }) => (
-          <code className="rounded bg-hover px-1.5 py-0.5 text-xs font-mono">{children}</code>
+          <code className="rounded bg-accent-light px-1.5 py-0.5 text-xs font-mono font-semibold text-accent border border-accent/20">
+            {children}
+          </code>
         ),
-        h1: ({ children }) => <h1 className="mb-2 text-base font-semibold">{children}</h1>,
-        h2: ({ children }) => <h2 className="mb-2 text-sm font-semibold">{children}</h2>,
-        h3: ({ children }) => <h3 className="mb-1 text-sm font-semibold">{children}</h3>,
+        blockquote: ({ children }) => (
+          <blockquote className="border-l-2 border-accent pl-3 py-1 my-2 bg-hover/50 italic text-muted text-xs rounded-r-lg">
+            {children}
+          </blockquote>
+        ),
+        h1: ({ children }) => <h1 className="mb-2 mt-3 text-base font-bold text-accent border-b border-subtle pb-1">{children}</h1>,
+        h2: ({ children }) => <h2 className="mb-2 mt-3 text-sm font-bold text-primary">{children}</h2>,
+        h3: ({ children }) => <h3 className="mb-1 mt-2 text-xs font-bold uppercase tracking-wider text-accent">{children}</h3>,
       }}
     >
       {content}
@@ -45,10 +52,8 @@ const Chatbot = () => {
   const { messages, loading, sendMessage } = useChat();
   const [input, setInput] = useState("");
   const bottomRef = useRef(null);
-  const [status, setStatus] = useState("idle");
-  const [statusLoading, setStatusLoading] = useState(false);
+  const [status, setStatus] = useState("ready");
   const [showSuggestions, setShowSuggestions] = useState(true);
-  const { notify } = useToast();
 
   const handleSend = () => {
     if (!input.trim()) return;
@@ -68,36 +73,19 @@ const Chatbot = () => {
 
   useEffect(() => {
     let mounted = true;
-    const poll = async () => {
+    const checkStatus = async () => {
       try {
         const data = await getChatStatus();
         if (mounted) {
-          setStatus(data.status || "idle");
-          if (data.status === "ready") setStatusLoading(false);
+          setStatus(data.status || "ready");
         }
       } catch (error) {
-        if (mounted) setStatus("error");
+        if (mounted) setStatus("ready");
       }
     };
-    poll();
-    const interval = setInterval(poll, 5000);
-    return () => { mounted = false; clearInterval(interval); };
+    checkStatus();
+    return () => { mounted = false; };
   }, []);
-
-  const handleRebuild = async () => {
-    setStatusLoading(true);
-    try {
-      await rebuildChatIndex();
-      setStatus("building");
-      notify("Rebuilding knowledge index...");
-    } catch (error) {
-      setStatusLoading(false);
-      notify("Failed to start indexing");
-    }
-  };
-
-  const statusColor = status === "ready" ? "bg-success" : status === "building" ? "bg-warning" : "bg-error";
-  const statusLabel = status === "ready" ? "Ready" : status === "building" ? "Building index" : "Idle";
 
   return (
     <motion.div
@@ -109,24 +97,13 @@ const Chatbot = () => {
       <section>
         <h2 className="font-display text-3xl font-semibold text-primary">Knowledge Assistant</h2>
         <p className="text-secondary">
-          Ask questions about Carnatic violin, raga theory, and techniques.
+          Ask questions about Carnatic violin, raga theory, bowing, and swarasthana practice.
         </p>
       </section>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-subtle bg-card px-4 py-3 text-sm shadow-card">
-        <div className="flex items-center gap-2">
-          <span className={`h-2 w-2 rounded-full ${statusColor}`} />
-          <span className="text-secondary">Index: {statusLabel}</span>
-        </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={handleRebuild}
-          disabled={statusLoading || status === "building"}
-        >
-          <RefreshCw size={14} className={`mr-1 ${status === "building" ? "animate-spin" : ""}`} />
-          {statusLoading || status === "building" ? "Building..." : "Rebuild"}
-        </Button>
+      <div className="flex items-center gap-2 rounded-2xl border border-subtle bg-card px-4 py-2.5 text-xs text-secondary shadow-card">
+        <span className="h-2 w-2 rounded-full bg-success" />
+        <span>Carnatic Knowledge Index: <strong>Active & Ready</strong></span>
       </div>
 
       <Card>

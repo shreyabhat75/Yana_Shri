@@ -136,11 +136,64 @@ npm run dev
 
 5. Restart the backend.
 
-## Tests
+### 5. Production Deployment with Docker Compose
+
+To run the complete production stack (Backend with Gunicorn + Frontend with high-performance Nginx reverse proxy):
 
 ```bash
-pip install pytest
-python -m pytest
+# 1. Copy the environment configuration template
+cp .env.example .env
+
+# 2. Build and launch all services with Docker Compose
+docker compose up --build -d
+```
+
+- **Frontend (Web Application):** `http://localhost:3000`
+- **Backend (REST API):** `http://localhost:5000`
+- **Health Diagnostics:** `http://localhost:5000/health`
+- **Kubernetes Liveness Probe:** `http://localhost:5000/health/live`
+- **Kubernetes Readiness Probe:** `http://localhost:5000/health/ready`
+- **Prometheus Metrics:** `http://localhost:5000/metrics`
+
+Persistent data (SQLite database, extracted audio, generated pitch plots, and uploaded course videos) are stored in named Docker volumes (`yanashri_backend_outputs` and `yanashri_backend_data`).
+
+To view container logs or stop services:
+
+```bash
+docker compose logs -f
+docker compose down
+```
+
+### 6. Observability, Metrics & Error Tracking
+
+- **Request Correlation (`X-Request-ID`):** All incoming HTTP requests receive or preserve an `X-Request-ID` tracing header correlated across reverse-proxy and application logs.
+- **Structured JSON Logging:** In production (`LOG_FORMAT=json` or `FLASK_ENV=production`), logs output structured JSON events with timestamps, request IDs, latencies, and stack traces.
+- **Prometheus Metrics (`/metrics`):** Native Prometheus exposition format tracking HTTP request counts, request latency histograms, task queue statuses, and database connection availability.
+- **Sentry Error Tracking:** Plug-and-play Sentry integration by specifying `SENTRY_DSN` in `.env`.
+- **Frontend Error Boundary:** React component (`ErrorBoundary.jsx`) prevents blank screens on client rendering errors and offers instant recovery actions.
+
+### 7. Cloud & VPS Deployment Automation
+
+- **Automated Deployment Script (Linux VPS):** `bash scripts/deploy.sh`
+- **Automated Deployment Script (Windows):** `powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1`
+- **Production SSL / HTTPS Configuration:** `frontend/nginx-ssl.conf` with Let's Encrypt Certbot challenge support and modern TLS 1.3 + HSTS headers.
+- **Linux Systemd Service:** `scripts/yanashri.service` for running docker-compose as an automatic OS daemon.
+- **Cloud PaaS Deployment (Render / Railway):** `render.yaml` infrastructure-as-code blueprint.
+
+## CI/CD Pipeline
+
+The project includes an enterprise-ready GitHub Actions CI/CD workflow (`.github/workflows/ci.yml`) triggering on pushes and pull requests to `main`, `master`, and `develop`:
+
+1. **Backend Test Suite:** Installs native audio dependencies (`ffmpeg`, `libsndfile1`, `libportaudio2`), verifies dependencies, and executes all 66+ pytest tests.
+2. **Frontend Production Build:** Compiles the React + Vite application with linting and chunk optimization checks.
+3. **Docker Validation:** Validates `docker compose config` syntax and compiles container images for backend and frontend.
+
+## Tests
+
+Run the complete backend test suite locally:
+
+```bash
+pytest backend/tests -v
 ```
 
 ## Notes

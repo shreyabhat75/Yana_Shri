@@ -8,17 +8,18 @@ const links = [
   { to: "/courses", label: "Courses", icon: BookOpen },
   { to: "/practice", label: "Practice", icon: Music4 },
   { to: "/analysis", label: "Analysis", icon: Radar },
-  { to: "/upload-lesson", label: "Upload Lesson", icon: UploadCloud },
+  { to: "/upload-lesson", label: "Upload Lesson", icon: UploadCloud, adminOnly: true },
   { to: "/raga", label: "Raga Mode", icon: Sparkles },
   { to: "/chatbot", label: "Chatbot", icon: MessageCircle },
-  { to: "/admin/courses", label: "Admin", icon: ShieldCheck },
+  { to: "/admin/courses", label: "Admin", icon: ShieldCheck, adminOnly: true },
 ];
 
 const Sidebar = () => {
-  const { user, logout } = useAuth();
+  const { user, logout, isAdmin } = useAuth();
+  const visibleLinks = links.filter((link) => !link.adminOnly || isAdmin);
 
   return (
-    <aside className="hidden lg:flex w-72 flex-col gap-6 border-r border-subtle bg-sidebar p-6">
+    <aside className="sticky top-0 h-screen hidden lg:flex w-72 flex-col gap-6 border-r border-subtle bg-sidebar p-6 overflow-y-auto z-20">
       <div className="rounded-3xl border border-subtle bg-card p-5">
         <p className="text-sm text-secondary">Your Carnatic Violin Companion</p>
         <h1 className="font-display text-2xl font-semibold text-primary">
@@ -28,7 +29,7 @@ const Sidebar = () => {
         </h1>
       </div>
       <nav className="flex flex-1 flex-col gap-2">
-        {links.map((link) => {
+        {visibleLinks.map((link) => {
           const Icon = link.icon;
           return (
             <NavLink

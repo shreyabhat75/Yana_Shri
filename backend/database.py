@@ -1,17 +1,23 @@
 import sqlite3
 import os
 import json
-from datetime import datetime
+import uuid
+from datetime import datetime, timezone
 from utils import OUTPUT_DIR, ensure_dir
 
 DB_PATH = os.path.join(OUTPUT_DIR, "yana.db")
 
 
-def get_conn():
+def _now_iso():
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def get_conn(timeout=15.0):
     ensure_dir(OUTPUT_DIR)
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=timeout)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=15000")
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
@@ -39,8 +45,15 @@ def init_db():
             lesson TEXT,
             accuracy REAL,
             status TEXT DEFAULT 'active',
+            swaras TEXT DEFAULT '[]',
+            lesson_meta TEXT DEFAULT '{}',
             results TEXT DEFAULT '[]',
-            adaptive TEXT
+            attempts TEXT DEFAULT '[]',
+            adaptive TEXT,
+            raga TEXT,
+            exercise TEXT DEFAULT '[]',
+            step_index INTEGER DEFAULT 0,
+            updated_at TEXT
         );
 
         CREATE TABLE IF NOT EXISTS progress (
@@ -71,6 +84,27 @@ def init_db():
             stability REAL,
             saved_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS courses (
+            id TEXT PRIMARY KEY,
+            course_name TEXT NOT NULL,
+            description TEXT,
+            pass_threshold INTEGER DEFAULT 70,
+            data TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS tasks (
+            task_id TEXT PRIMARY KEY,
+            task_type TEXT NOT NULL,
+            username TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            progress INTEGER DEFAULT 0,
+            result TEXT,
+            error TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
     """)
     conn.commit()
 
@@ -80,16 +114,39 @@ def init_db():
         "ALTER TABLE users ADD COLUMN name TEXT",
         "ALTER TABLE users ADD COLUMN avatar_url TEXT",
         "ALTER TABLE users ADD COLUMN auth_provider TEXT NOT NULL DEFAULT 'email'",
+        "ALTER TABLE sessions ADD COLUMN swaras TEXT DEFAULT '[]'",
+        "ALTER TABLE sessions ADD COLUMN lesson_meta TEXT DEFAULT '{}'",
+        "ALTER TABLE sessions ADD COLUMN attempts TEXT DEFAULT '[]'",
+        "ALTER TABLE sessions ADD COLUMN raga TEXT",
+        "ALTER TABLE sessions ADD COLUMN exercise TEXT DEFAULT '[]'",
+        "ALTER TABLE sessions ADD COLUMN step_index INTEGER DEFAULT 0",
+        "ALTER TABLE sessions ADD COLUMN updated_at TEXT",
     ]:
         try:
             conn.execute(col_sql)
             conn.commit()
         except sqlite3.OperationalError:
             pass
+
+    # Ensure admin role for configured admin accounts
+    try:
+        conn.execute(
+            "UPDATE users SET role = 'admin' WHERE LOWER(email) = 'shreyab232@gmail.com' OR LOWER(username) = 'shreyab232'"
+        )
+        conn.commit()
+    except Exception:
+        pass
+
     conn.close()
 
 
 # --- Users ---
+
+def update_user_role(username, role="admin"):
+    conn = get_conn()
+    conn.execute("UPDATE users SET role = ? WHERE username = ? OR email = ?", (role, username, username))
+    conn.commit()
+    conn.close()
 
 def get_user(username):
     conn = get_conn()
@@ -111,7 +168,7 @@ def get_user_by_email(email):
 
 def create_user(username, password_hash=None, role="user", email=None, name=None, avatar_url=None, auth_provider="email"):
     conn = get_conn()
-    now = datetime.utcnow().isoformat() + "Z"
+    now = _now_iso()
     try:
         conn.execute(
             "INSERT INTO users (username, password_hash, role, created_at, email, name, avatar_url, auth_provider) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -150,16 +207,130 @@ def get_or_create_google_user(google_id, email, name, avatar_url):
 
 # --- Sessions ---
 
-def save_session(record):
+def _row_to_session_dict(row):
+    if not row:
+        return None
+    d = dict(row)
+    for json_col in ("results", "attempts", "swaras", "exercise"):
+        raw = d.get(json_col)
+        if isinstance(raw, str):
+            try:
+                d[json_col] = json.loads(raw)
+            except Exception:
+                d[json_col] = []
+        elif raw is None:
+            d[json_col] = []
+
+    for obj_col in ("lesson_meta", "adaptive"):
+        raw = d.get(obj_col)
+        if isinstance(raw, str):
+            try:
+                d[obj_col] = json.loads(raw)
+            except Exception:
+                d[obj_col] = None
+    return d
+
+
+def create_session(record):
     conn = get_conn()
+    now = _now_iso()
+    session_id = record.get("session_id") or uuid.uuid4().hex
+    record["session_id"] = session_id
     conn.execute(
         """INSERT OR REPLACE INTO sessions
-           (session_id, username, start_time, end_time, duration_seconds, lesson, accuracy, status, results, adaptive)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+           (session_id, username, start_time, end_time, duration_seconds, lesson,
+            accuracy, status, swaras, lesson_meta, results, attempts, adaptive,
+            raga, exercise, step_index, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            session_id,
+            record.get("username"),
+            record.get("start_time") or now,
+            record.get("end_time"),
+            record.get("duration_seconds"),
+            record.get("lesson"),
+            record.get("accuracy"),
+            record.get("status", "active"),
+            json.dumps(record.get("swaras", [])),
+            json.dumps(record.get("lesson_meta", {})),
+            json.dumps(record.get("results", [])),
+            json.dumps(record.get("attempts", [])),
+            json.dumps(record.get("adaptive")) if record.get("adaptive") else None,
+            record.get("raga"),
+            json.dumps(record.get("exercise", [])),
+            record.get("step_index", 0),
+            now,
+        ),
+    )
+    conn.commit()
+    conn.close()
+    return get_session(session_id)
+
+
+def get_session(session_id):
+    if not session_id:
+        return None
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM sessions WHERE session_id = ?", (session_id,)).fetchone()
+    conn.close()
+    return _row_to_session_dict(row)
+
+
+def get_latest_active_session(username=None, raga=None):
+    conn = get_conn()
+    query = "SELECT * FROM sessions WHERE status = 'active'"
+    params = []
+    if username and username != "guest":
+        query += " AND username = ?"
+        params.append(username)
+    if raga:
+        query += " AND raga = ?"
+        params.append(raga)
+    elif raga is False:
+        query += " AND raga IS NULL"
+    query += " ORDER BY start_time DESC LIMIT 1"
+
+    row = conn.execute(query, tuple(params)).fetchone()
+    conn.close()
+    return _row_to_session_dict(row)
+
+
+def update_session(session_id, **updates):
+    if not session_id or not updates:
+        return None
+    conn = get_conn()
+    now = _now_iso()
+    updates["updated_at"] = now
+
+    set_clauses = []
+    params = []
+    for k, v in updates.items():
+        set_clauses.append(f"{k} = ?")
+        if isinstance(v, (list, dict)):
+            params.append(json.dumps(v))
+        else:
+            params.append(v)
+    params.append(session_id)
+
+    sql = f"UPDATE sessions SET {', '.join(set_clauses)} WHERE session_id = ?"
+    conn.execute(sql, tuple(params))
+    conn.commit()
+    conn.close()
+    return get_session(session_id)
+
+
+def save_session_record(record):
+    conn = get_conn()
+    now = _now_iso()
+    conn.execute(
+        """INSERT OR REPLACE INTO sessions
+           (session_id, username, start_time, end_time, duration_seconds, lesson,
+            accuracy, status, results, adaptive, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             record["session_id"],
             record.get("username"),
-            record["start_time"],
+            record.get("start_time") or now,
             record.get("end_time"),
             record.get("duration_seconds"),
             record.get("lesson"),
@@ -167,25 +338,62 @@ def save_session(record):
             record.get("status", "completed"),
             json.dumps(record.get("results", [])),
             json.dumps(record.get("adaptive")) if record.get("adaptive") else None,
+            now,
         ),
     )
     conn.commit()
     conn.close()
 
 
-def list_sessions(limit=50):
+save_session = save_session_record
+
+
+def list_sessions(username=None, limit=50):
     conn = get_conn()
-    rows = conn.execute(
-        "SELECT * FROM sessions ORDER BY start_time DESC LIMIT ?", (limit,)
-    ).fetchall()
+    if username and username != "guest":
+        rows = conn.execute(
+            "SELECT * FROM sessions WHERE username = ? ORDER BY start_time DESC LIMIT ?",
+            (username, limit),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT * FROM sessions ORDER BY start_time DESC LIMIT ?", (limit,)
+        ).fetchall()
     conn.close()
-    result = []
-    for r in rows:
-        d = dict(r)
-        d["results"] = json.loads(d.get("results") or "[]")
-        d["adaptive"] = json.loads(d.get("adaptive")) if d.get("adaptive") else None
-        result.append(d)
-    return result
+    return [_row_to_session_dict(r) for r in rows]
+
+
+# --- Courses ---
+
+def db_save_course(course_id, course_dict):
+    conn = get_conn()
+    now = _now_iso()
+    conn.execute(
+        """INSERT OR REPLACE INTO courses (id, course_name, description, pass_threshold, data, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (
+            course_id,
+            course_dict.get("course_name", "Carnatic Violin Basics"),
+            course_dict.get("description", ""),
+            course_dict.get("pass_threshold", 70),
+            json.dumps(course_dict),
+            now,
+        ),
+    )
+    conn.commit()
+    conn.close()
+
+
+def db_get_course(course_id="default"):
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM courses WHERE id = ?", (course_id,)).fetchone()
+    conn.close()
+    if not row:
+        return None
+    try:
+        return json.loads(row["data"])
+    except Exception:
+        return None
 
 
 # --- Progress ---
@@ -214,7 +422,7 @@ def get_progress(username):
 
 def update_video_completion(username, chapter_id):
     conn = get_conn()
-    now = datetime.utcnow().isoformat() + "Z"
+    now = _now_iso()
     conn.execute(
         """INSERT INTO progress (username, chapter_id, video_completed_at)
            VALUES (?, ?, ?)
@@ -227,7 +435,7 @@ def update_video_completion(username, chapter_id):
 
 def record_quiz_attempt(username, chapter_id, score, per_question):
     conn = get_conn()
-    now = datetime.utcnow().isoformat() + "Z"
+    now = _now_iso()
     row = conn.execute(
         "SELECT quiz_attempts FROM progress WHERE username = ? AND chapter_id = ?",
         (username, str(chapter_id)),
@@ -246,7 +454,7 @@ def record_quiz_attempt(username, chapter_id, score, per_question):
 
 def mark_quiz_passed(username, chapter_id):
     conn = get_conn()
-    now = datetime.utcnow().isoformat() + "Z"
+    now = _now_iso()
     conn.execute(
         "UPDATE progress SET quiz_passed = 1, quiz_passed_at = ? WHERE username = ? AND chapter_id = ?",
         (now, username, str(chapter_id)),
@@ -257,7 +465,7 @@ def mark_quiz_passed(username, chapter_id):
 
 def record_practice_completion(username, chapter_id, accuracy):
     conn = get_conn()
-    now = datetime.utcnow().isoformat() + "Z"
+    now = _now_iso()
     conn.execute(
         """INSERT INTO progress (username, chapter_id, practice_completed_at, practice_accuracy)
            VALUES (?, ?, ?, ?)
@@ -270,7 +478,7 @@ def record_practice_completion(username, chapter_id, accuracy):
 
 def set_achievements(username, achievement_keys):
     conn = get_conn()
-    now = datetime.utcnow().isoformat() + "Z"
+    now = _now_iso()
     conn.execute("DELETE FROM achievements WHERE username = ?", (username,))
     for key in achievement_keys:
         conn.execute(
@@ -292,7 +500,7 @@ def save_calibration(record):
             record["sa_freq"],
             record.get("note_name"),
             record.get("stability"),
-            record.get("saved_at", datetime.utcnow().isoformat() + "Z"),
+            record.get("saved_at", _now_iso()),
         ),
     )
     conn.commit()
@@ -308,3 +516,91 @@ def latest_calibration():
     if row:
         return dict(row)
     return None
+
+
+# --- Background Tasks ---
+
+def _row_to_task_dict(row):
+    if not row:
+        return None
+    d = dict(row)
+    if d.get("result"):
+        try:
+            d["result"] = json.loads(d["result"])
+        except Exception:
+            pass
+    return d
+
+
+def db_create_task(task_id, task_type, username=None):
+    conn = get_conn()
+    now = _now_iso()
+    conn.execute(
+        """INSERT INTO tasks (task_id, task_type, username, status, progress, created_at, updated_at)
+           VALUES (?, ?, ?, 'pending', 0, ?, ?)""",
+        (task_id, task_type, username, now, now),
+    )
+    conn.commit()
+    conn.close()
+    return db_get_task(task_id)
+
+
+def db_update_task(task_id, status=None, progress=None, result=None, error=None):
+    conn = get_conn()
+    now = _now_iso()
+    clauses = ["updated_at = ?"]
+    params = [now]
+    if status is not None:
+        clauses.append("status = ?")
+        params.append(status)
+    if progress is not None:
+        clauses.append("progress = ?")
+        params.append(int(progress))
+    if result is not None:
+        clauses.append("result = ?")
+        params.append(json.dumps(result) if isinstance(result, (dict, list)) else str(result))
+    if error is not None:
+        clauses.append("error = ?")
+        params.append(str(error))
+    params.append(task_id)
+    conn.execute(f"UPDATE tasks SET {', '.join(clauses)} WHERE task_id = ?", tuple(params))
+    conn.commit()
+    conn.close()
+    return db_get_task(task_id)
+
+
+def db_get_task(task_id):
+    if not task_id:
+        return None
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
+    conn.close()
+    return _row_to_task_dict(row)
+
+
+def db_list_tasks(username=None, limit=20):
+    conn = get_conn()
+    if username and username != "guest":
+        rows = conn.execute(
+            "SELECT * FROM tasks WHERE username = ? ORDER BY created_at DESC LIMIT ?",
+            (username, limit),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT * FROM tasks ORDER BY created_at DESC LIMIT ?", (limit,)
+        ).fetchall()
+    conn.close()
+    return [_row_to_task_dict(r) for r in rows]
+
+
+def db_get_task_stats():
+    """Returns count of tasks grouped by status."""
+    conn = get_conn()
+    rows = conn.execute("SELECT status, COUNT(*) FROM tasks GROUP BY status").fetchall()
+    conn.close()
+    stats = {"pending": 0, "processing": 0, "completed": 0, "failed": 0}
+    for row in rows:
+        if row[0] in stats:
+            stats[row[0]] = row[1]
+    return stats
+

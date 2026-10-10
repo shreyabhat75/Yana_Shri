@@ -25,7 +25,7 @@ const Dashboard = () => {
       const next = data || [];
       setSessions(next);
       if (next.length) {
-        const latest = next[next.length - 1];
+        const latest = next[0];
         setAdaptive(latest.adaptive || null);
       }
     } catch (error) {
@@ -80,7 +80,7 @@ const Dashboard = () => {
         </div>
         <div className="flex gap-3">
           <Button variant="secondary" onClick={loadSessions} disabled={loading}>
-            {loading ? "Loading..." : "View Practice Log"}
+            {loading ? "Loading..." : "Refresh Practice Log"}
           </Button>
           <Button onClick={handleStartSession} disabled={starting}>
             {starting ? "Starting..." : "Start Session"}
@@ -91,7 +91,11 @@ const Dashboard = () => {
       <section className="grid gap-4 md:grid-cols-3">
         <StatCard
           label="Accuracy"
-          value={sessions.length ? `${sessions[sessions.length - 1].accuracy}%` : "--"}
+          value={
+            sessions.length && sessions[0].accuracy != null
+              ? `${Math.round(sessions[0].accuracy)}%`
+              : "--"
+          }
           detail="Last recorded session"
         />
         <StatCard
@@ -105,7 +109,13 @@ const Dashboard = () => {
         />
         <StatCard
           label="Stability"
-          value={adaptive?.stability ? `${Math.round(adaptive.stability * 100)}%` : "--"}
+          value={
+            adaptive?.stability != null
+              ? `${Math.round(adaptive.stability * 100)}%`
+              : sessions[0]?.stability_score != null
+              ? `${Math.round(sessions[0].stability_score * 100)}%`
+              : "--"
+          }
           detail="Avg pitch stability"
         />
       </section>

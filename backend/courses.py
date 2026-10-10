@@ -19,6 +19,7 @@ from database import record_quiz_attempt as db_quiz_attempt
 from database import mark_quiz_passed as db_quiz_passed
 from database import record_practice_completion as db_practice
 from database import set_achievements as db_set_achievements
+from database import db_save_course, db_get_course
 
 
 COURSES_PATH = os.path.join(DATA_DIR, "courses.json")
@@ -56,8 +57,15 @@ def _now_iso():
 
 
 def load_courses():
-    """Return the full course object, with a safe default if no file yet."""
-    data = read_json(COURSES_PATH, None)
+    """Return the full course object, querying DB first or seeding from courses.json."""
+    data = db_get_course("default")
+    if not data or not isinstance(data, dict):
+        data = read_json(COURSES_PATH, None)
+        if data and isinstance(data, dict):
+            try:
+                db_save_course("default", data)
+            except Exception:
+                pass
     if not data or not isinstance(data, dict):
         return copy.deepcopy(DEFAULT_COURSE)
 
@@ -90,6 +98,10 @@ def save_courses(payload):
         [c for c in chapters if isinstance(c, dict) and c.get("id") is not None],
         key=lambda c: c.get("id", 0),
     )
+    try:
+        db_save_course("default", payload)
+    except Exception:
+        pass
     write_json(COURSES_PATH, payload)
     save_quizzes_from_course(payload)
 

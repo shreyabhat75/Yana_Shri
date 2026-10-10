@@ -16,7 +16,14 @@ const Shell = ({ children }) => {
       try {
         const data = await checkHealth();
         if (mounted) {
-          setOnline(data?.status === "ok" || data?.status === "running");
+          const isUp = Boolean(
+            data?.status === "healthy" ||
+            data?.status === "ok" ||
+            data?.status === "running" ||
+            data?.ok === true ||
+            data?.database === "connected"
+          );
+          setOnline(isUp);
         }
       } catch (error) {
         if (mounted) setOnline(false);
@@ -31,7 +38,7 @@ const Shell = ({ children }) => {
     <div className="min-h-screen transition-colors duration-300">
       <div className="flex">
         {user ? <Sidebar /> : null}
-        <main className="flex-1 px-6 py-8 lg:px-10">
+        <main className="flex-1 min-w-0 px-6 py-8 lg:px-10">
           <div className="mb-6 flex items-center justify-end gap-3">
             {user && (
               <div className="flex items-center gap-2 rounded-full border border-subtle bg-card px-3 py-1.5 text-xs">

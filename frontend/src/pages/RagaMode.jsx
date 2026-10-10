@@ -1,13 +1,33 @@
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
-import { Music, RefreshCw, Play, Mic, X } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Music,
+  RefreshCw,
+  Play,
+  Mic,
+  X,
+  Info,
+  Layers,
+  Sparkles,
+  ArrowUpRight,
+  ArrowDownRight,
+  CheckCircle2,
+  XCircle,
+} from "lucide-react";
 import { Button } from "../components/ui/button.jsx";
 import { Badge } from "../components/ui/badge.jsx";
 import { Card, CardContent } from "../components/ui/card.jsx";
-import { fetchRagas, ragaPractice, getReferenceToneUrl, saveSession } from "../services/api";
+import {
+  fetchRagas,
+  ragaPractice,
+  practiceSequence,
+  getReferenceToneUrl,
+  saveSession,
+} from "../services/api";
 import { useToast } from "../components/ToastProvider.jsx";
 import useCalibration from "../hooks/useCalibration.js";
 import AnimatedWave from "../components/AnimatedWave.jsx";
+import useAudioRecorder from "../hooks/useAudioRecorder.js";
 
 const statusMap = {
   Correct: "success",
@@ -16,10 +36,159 @@ const statusMap = {
   "No sound detected": "danger",
 };
 
+// Comprehensive Carnatic Swara Lakshana metadata dictionary
+const SWARA_LAKSHANA_DICT = {
+  Sa: {
+    name: "Shadjam",
+    symbol: "S",
+    ratioStr: "1 / 1",
+    ratio: 1.0,
+    cents: 0,
+    description: "The fundamental tonic. Natural, unalterable (Achala swara). Sound of the peacock.",
+    gamaka: "Steadily held (Nishkampa) or subtle shake.",
+    violinNote: "Played on open G string (or open string of tonic pitch).",
+  },
+  Ri1: {
+    name: "Shuddha Rishabham",
+    symbol: "R₁",
+    ratioStr: "16 / 15",
+    ratio: 16 / 15,
+    cents: 111.7,
+    description: "First flat second degree. Tender, devotional, characteristic of Mayamalavagowla & Malahari.",
+    gamaka: "Kampita oscillation oscillating towards Sa.",
+    violinNote: "First finger placed very close to the nut on G string.",
+  },
+  Ri2: {
+    name: "Chatusruti Rishabham",
+    symbol: "R₂",
+    ratioStr: "9 / 8",
+    ratio: 9 / 8,
+    cents: 203.9,
+    description: "Major second degree. Bright, heroic, standard in Mohanam & Shankarabharanam.",
+    gamaka: "Steady note or Nokku from Ga.",
+    violinNote: "First finger in standard full-step position on G string.",
+  },
+  Ga2: {
+    name: "Sadharana Gandharam",
+    symbol: "G₂",
+    ratioStr: "6 / 5",
+    ratio: 6 / 5,
+    cents: 315.6,
+    description: "Minor third. Melancholic, pensive, expressive of Karuna rasa (Kharaharapriya).",
+    gamaka: "Intense Kampita oscillation between Ri2 and Ga2.",
+    violinNote: "Second finger close to first finger.",
+  },
+  Ga3: {
+    name: "Antara Gandharam",
+    symbol: "G₃",
+    ratioStr: "5 / 4",
+    ratio: 5 / 4,
+    cents: 386.3,
+    description: "Major third. Luminous, peaceful, standard in Mohanam, Kalyani, Mayamalavagowla.",
+    gamaka: "Steady or gentle Kampita oscillation towards Ma.",
+    violinNote: "Second finger placed high (major third position).",
+  },
+  Ma1: {
+    name: "Shuddha Madhyamam",
+    symbol: "M₁",
+    ratioStr: "4 / 3",
+    ratio: 4 / 3,
+    cents: 498.0,
+    description: "Natural fourth degree. Soft, soothing, grounding semi-tonic.",
+    gamaka: "Steady or subtle Kampita vibration.",
+    violinNote: "Third finger placed next to second finger.",
+  },
+  Ma2: {
+    name: "Prati Madhyamam",
+    symbol: "M₂",
+    ratioStr: "45 / 32",
+    ratio: 45 / 32,
+    cents: 590.2,
+    description: "Sharp/augmented fourth degree. Majestic, brilliant, characteristic of Kalyani.",
+    gamaka: "Tense oscillation leaning towards Pa.",
+    violinNote: "Third finger placed high towards Pa position.",
+  },
+  Pa: {
+    name: "Panchamam",
+    symbol: "P",
+    ratioStr: "3 / 2",
+    ratio: 1.5,
+    cents: 702.0,
+    description: "Perfect fifth. Invariant tonic pillar (Achala swara). Sound of the cuckoo.",
+    gamaka: "Steadily held (Nishkampa). Pristine tuning required.",
+    violinNote: "Open D string (in traditional Pa-Sa tuning).",
+  },
+  Dha1: {
+    name: "Shuddha Dhaivatam",
+    symbol: "D₁",
+    ratioStr: "8 / 5",
+    ratio: 8 / 5,
+    cents: 813.7,
+    description: "Minor sixth degree. Plaintive, deeply emotive, standard in Mayamalavagowla & Malahari.",
+    gamaka: "Kampita oscillation rising from Pa.",
+    violinNote: "First finger close to the nut on D string.",
+  },
+  Dha2: {
+    name: "Chatusruti Dhaivatam",
+    symbol: "D₂",
+    ratioStr: "5 / 3",
+    ratio: 5 / 3,
+    cents: 884.4,
+    description: "Major sixth degree. Joyous, resolute, standard in Mohanam & Shankarabharanam.",
+    gamaka: "Steady note or subtle slide (Jaru) from Ni.",
+    violinNote: "First finger in standard full-step position on D string.",
+  },
+  Ni2: {
+    name: "Kaishiki Nishadham",
+    symbol: "N₂",
+    ratioStr: "9 / 5",
+    ratio: 9 / 5,
+    cents: 1017.6,
+    description: "Minor seventh degree. Yearning, passionate, standard in Kharaharapriya & Todi.",
+    gamaka: "Strong oscillation between Dha2 and Ni2.",
+    violinNote: "Second finger close to first finger.",
+  },
+  Ni3: {
+    name: "Kakali Nishadham",
+    symbol: "N₃",
+    ratioStr: "15 / 8",
+    ratio: 15 / 8,
+    cents: 1088.3,
+    description: "Major seventh degree. Leading tone right beneath upper Sa. Bright and expectant.",
+    gamaka: "Steady or upward touch towards Tara Sthayi Sa.",
+    violinNote: "Second finger placed high (major seventh).",
+  },
+  "Sa'": {
+    name: "Tara Sthayi Shadjam",
+    symbol: "Ṡ",
+    ratioStr: "2 / 1",
+    ratio: 2.0,
+    cents: 1200.0,
+    description: "Upper octave tonic. Peak resolution of the ascending Arohana.",
+    gamaka: "Clear, triumphant sustained tone.",
+    violinNote: "Third or fourth finger high on D string, or open A/E string.",
+  },
+};
+
+const getLakshana = (swara) => {
+  if (!swara) return null;
+  const clean = swara.trim();
+  if (SWARA_LAKSHANA_DICT[clean]) return SWARA_LAKSHANA_DICT[clean];
+  // Strip digits if not found directly
+  const base = clean.replace(/[0-9']/g, "");
+  return SWARA_LAKSHANA_DICT[base] || SWARA_LAKSHANA_DICT["Sa"];
+};
+
 const RagaMode = () => {
+  const recorder = useAudioRecorder();
   const [ragas, setRagas] = useState({});
   const [selected, setSelected] = useState("");
   const [loading, setLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState("guided"); // 'guided' | 'sequence'
+  const [scaleDirection, setScaleDirection] = useState("arohana"); // 'arohana' | 'avarohana' | 'both'
+  const [selectedLakshanaSwara, setSelectedLakshanaSwara] = useState(null);
+
+  // Guided Practice Session state
   const [sessionId, setSessionId] = useState(null);
   const [sessionActive, setSessionActive] = useState(false);
   const [feedback, setFeedback] = useState("Select a raga to begin.");
@@ -31,6 +200,12 @@ const RagaMode = () => {
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [retries, setRetries] = useState(0);
   const [finished, setFinished] = useState(false);
+
+  // Sequence Practice Mode state
+  const [customSequenceInput, setCustomSequenceInput] = useState("");
+  const [sequenceLoading, setSequenceLoading] = useState(false);
+  const [sequenceResult, setSequenceResult] = useState(null);
+
   const calibration = useCalibration();
   const { notify } = useToast();
 
@@ -48,21 +223,39 @@ const RagaMode = () => {
       }
     };
     load();
-  }, []);
-
-  useEffect(() => {
-    if (calibration.error) {
-      notify(calibration.error);
-    }
-  }, [calibration.error, notify]);
+  }, [notify]);
 
   const ragaInfo = useMemo(() => ragas[selected] || {}, [ragas, selected]);
-  const exercise = useMemo(() => ragaInfo.swaras || [], [ragaInfo]);
+
+  // Build the active exercise based on chosen scale direction
+  const exercise = useMemo(() => {
+    const arohana = (ragaInfo.arohana || "").split(/\s+/).filter(Boolean);
+    const avarohana = (ragaInfo.avarohana || "").split(/\s+/).filter(Boolean);
+    const baseSwaras = ragaInfo.swaras || [];
+
+    if (scaleDirection === "arohana") {
+      return arohana.length ? arohana : [...baseSwaras, "Sa'"];
+    }
+    if (scaleDirection === "avarohana") {
+      return avarohana.length ? avarohana : ["Sa'", ...[...baseSwaras].reverse()];
+    }
+    // Both
+    const asc = arohana.length ? arohana : [...baseSwaras, "Sa'"];
+    const desc = avarohana.length ? avarohana : ["Sa'", ...[...baseSwaras].reverse()];
+    return [...asc, ...desc.slice(1)];
+  }, [ragaInfo, scaleDirection]);
+
   const variants = useMemo(() => ragaInfo.variants || [], [ragaInfo]);
 
   const labelFor = (swara) => {
-    const index = exercise.indexOf(swara);
-    return index >= 0 && variants[index] ? variants[index] : swara;
+    if (!swara) return "--";
+    const clean = swara.replace("'", "");
+    const baseSwaras = ragaInfo.swaras || [];
+    const index = baseSwaras.indexOf(clean);
+    if (index >= 0 && variants[index]) {
+      return swara.endsWith("'") ? `${variants[index]}'` : variants[index];
+    }
+    return swara;
   };
 
   const playReference = (swara) => {
@@ -101,7 +294,7 @@ const RagaMode = () => {
     setDetected("--");
     setStability(null);
     setConfidence(null);
-    notify(`Session started — ${selected}`);
+    notify(`Session started — ${selected} (${scaleDirection})`);
     playReference(exercise[0]);
   };
 
@@ -110,7 +303,16 @@ const RagaMode = () => {
     setLoading(true);
     setGuidance("");
     try {
+      let audioBlob = null;
+      if (typeof window !== "undefined" && navigator?.mediaDevices?.getUserMedia) {
+        setFeedback("Listening to your violin...");
+        const clip = await recorder.recordClip(2.0);
+        audioBlob = clip?.blob || null;
+      }
+
+      setFeedback("Analyzing swara...");
       const data = await ragaPractice({
+        audioBlob,
         raga: selected,
         exercise,
         sa: calibration.saFreq ?? undefined,
@@ -142,7 +344,7 @@ const RagaMode = () => {
       } else if (isFinished) {
         setProgress({ current: total, total });
         setFeedback("Raga complete");
-        setGuidance("You played every swara of this raga. Reset to practice again.");
+        setGuidance("You completed every swara of this scale. Reset to practice again.");
         setRetries(0);
         setFinished(true);
       } else {
@@ -152,18 +354,14 @@ const RagaMode = () => {
         }
       }
     } catch (error) {
-      const msg = error?.response?.data?.error;
-      if (error?.response?.status === 400 && msg) {
-        // Session expired or backend restarted — recreate on next attempt
+      const msg = error?.response?.data?.error || error?.message;
+      if (error?.response?.status === 400 && msg && !msg.includes("microphone") && !msg.includes("audio")) {
         setSessionId(null);
         setGuidance(msg);
-        setFeedback("Session expired — press Check Swara to continue.");
-      } else if (msg?.includes("Audio capture")) {
-        setFeedback("Mic error");
-        setGuidance("The server could not access the microphone. Ensure the server has mic permissions.");
+        setFeedback("Session reset — press Check Swara to continue.");
       } else {
-        setFeedback("Backend offline");
-        setGuidance("Make sure the Flask server is running on port 5000.");
+        setFeedback("Input error");
+        setGuidance("Please ensure your microphone is active.");
       }
     } finally {
       setLoading(false);
@@ -180,9 +378,46 @@ const RagaMode = () => {
     }
   };
 
+  // Sequence Practice Handler
+  const handleSequencePractice = async () => {
+    const rawSeq = customSequenceInput.trim() || exercise.slice(0, 4).join(" ");
+    const seqArray = rawSeq.split(/\s+/).filter(Boolean);
+    if (!seqArray.length) {
+      notify("Please enter or pick a swara sequence.");
+      return;
+    }
+
+    setSequenceLoading(true);
+    setSequenceResult(null);
+    try {
+      let audioBlob = null;
+      if (typeof window !== "undefined" && navigator?.mediaDevices?.getUserMedia) {
+        notify("Listening: play your phrase steadily...");
+        const clip = await recorder.recordClip(4.0);
+        audioBlob = clip?.blob || null;
+      }
+      const data = await practiceSequence({
+        audioBlob,
+        expected_swaras: seqArray,
+        sa: calibration.saFreq ?? undefined,
+        duration: 4.0,
+      });
+      setSequenceResult(data);
+      notify(`Sequence evaluated: ${data.accuracy}% accuracy`);
+    } catch (err) {
+      notify("Failed to evaluate sequence. Check microphone access.");
+    } finally {
+      setSequenceLoading(false);
+    }
+  };
+
   const targetLabel = target === "--" ? "--" : labelFor(target);
   const arohanaShown = ragaInfo.arohana_labeled || ragaInfo.arohana || "--";
   const avarohanaShown = ragaInfo.avarohana_labeled || ragaInfo.avarohana || "--";
+
+  const lakshana = selectedLakshanaSwara ? getLakshana(selectedLakshanaSwara) : null;
+  const currentSa = calibration.saFreq || 220.0;
+  const lakshanaFreq = lakshana ? (currentSa * lakshana.ratio).toFixed(1) : null;
 
   return (
     <motion.div
@@ -193,141 +428,410 @@ const RagaMode = () => {
     >
       <section className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h2 className="font-display text-3xl font-semibold">Raga Mode</h2>
+          <h2 className="font-display text-3xl font-semibold text-primary">Raga Mode</h2>
           <p className="text-secondary">
-            Listen to the reference swara, play it back on your violin, and advance
-            only when you are in tune — constrained to this raga's swaras.
+            Master Carnatic ragas: study swara lakshana, practice Arohana & Avarohana, and play phrase sequences together.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Badge variant={calibration.isCalibrated ? "success" : "neutral"}>
             {calibration.isCalibrated
-              ? `Sa: ${calibration.saFreq.toFixed(1)} Hz${calibration.meta?.note_name ? ` (${calibration.meta.note_name})` : ""}`
+              ? `Sa: ${calibration.saFreq.toFixed(1)} Hz`
               : "Sa: 220.0 Hz (default)"}
           </Badge>
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => notify("Use Practice > Calibrate Sa to set your tonic.")}
+            onClick={() => notify("Calibrate Sa in Practice mode to personalize tonic.")}
           >
-            <Music className="mr-1 h-4 w-4" /> About Sa
+            <Music className="mr-1 h-4 w-4" /> Tonic Info
           </Button>
         </div>
       </section>
 
+      {/* Mode Tabs */}
+      <div className="flex gap-2 border-b border-subtle pb-2">
+        <button
+          onClick={() => setActiveTab("guided")}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+            activeTab === "guided"
+              ? "bg-accent text-white"
+              : "text-secondary hover:bg-hover"
+          }`}
+        >
+          <Sparkles size={16} /> Guided Scale Practice
+        </button>
+        <button
+          onClick={() => setActiveTab("sequence")}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+            activeTab === "sequence"
+              ? "bg-accent text-white"
+              : "text-secondary hover:bg-hover"
+          }`}
+        >
+          <Layers size={16} /> Phrase & Sequence Mode
+        </button>
+      </div>
+
+      {/* Raga Selection Card */}
       <Card>
-        <CardContent className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
-          <div className="space-y-3">
-            <label className="text-sm text-secondary">Select Raga</label>
-            <select
-              value={selected}
-              onChange={(event) => {
-                setSelected(event.target.value);
-                resetSession();
-              }}
-              className="w-full rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary"
-            >
-              {Object.keys(ragas).map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-            <div className="flex flex-wrap gap-2">
-              {exercise.map((swara, index) => (
-                <Badge
-                  key={`${selected}-${swara}`}
-                  variant={target === swara ? "success" : "neutral"}
-                >
-                  {variants[index] || swara}
-                </Badge>
-              ))}
+        <CardContent className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+          <div className="space-y-4">
+            <div>
+              <label className="text-xs font-semibold uppercase tracking-wider text-secondary">
+                Select Raga
+              </label>
+              {/* High contrast select and options for dark mode visibility */}
+              <select
+                value={selected}
+                onChange={(event) => {
+                  setSelected(event.target.value);
+                  resetSession();
+                }}
+                className="mt-1 w-full rounded-2xl border border-subtle bg-slate-900 text-white font-medium px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-accent shadow-input"
+              >
+                {Object.keys(ragas).map((name) => (
+                  <option key={name} value={name} className="bg-slate-900 text-white py-2">
+                    {name} ({ragas[name]?.type || "Raga"})
+                  </option>
+                ))}
+              </select>
             </div>
-            <div className="space-y-1 text-sm">
-              <p className="text-secondary">Raga type</p>
-              <p className="text-lg font-semibold text-primary">{ragaInfo.type || "--"}</p>
-              <p className="text-muted">Arohanam: {arohanaShown}</p>
-              <p className="text-muted">Avarohanam: {avarohanaShown}</p>
+
+            {/* Scale Direction Toggle */}
+            <div>
+              <label className="text-xs font-semibold uppercase tracking-wider text-secondary">
+                Scale Direction
+              </label>
+              <div className="mt-1 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScaleDirection("arohana");
+                    resetSession();
+                  }}
+                  className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                    scaleDirection === "arohana"
+                      ? "bg-accent text-white"
+                      : "border border-subtle bg-card text-secondary hover:bg-hover"
+                  }`}
+                >
+                  <ArrowUpRight size={14} /> Arohana (Ascending)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScaleDirection("avarohana");
+                    resetSession();
+                  }}
+                  className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                    scaleDirection === "avarohana"
+                      ? "bg-accent text-white"
+                      : "border border-subtle bg-card text-secondary hover:bg-hover"
+                  }`}
+                >
+                  <ArrowDownRight size={14} /> Avarohana (Descending)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScaleDirection("both");
+                    resetSession();
+                  }}
+                  className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                    scaleDirection === "both"
+                      ? "bg-accent text-white"
+                      : "border border-subtle bg-card text-secondary hover:bg-hover"
+                  }`}
+                >
+                  <RefreshCw size={12} /> Full Scale (Both)
+                </button>
+              </div>
+            </div>
+
+            {/* Clickable Swaras for Lakshana */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-xs font-semibold uppercase tracking-wider text-secondary">
+                  Swarasthanas (Click for Swara Lakshana)
+                </span>
+                <span className="text-[11px] text-muted flex items-center gap-1">
+                  <Info size={12} /> Click swara to view traits
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {exercise.map((swara, index) => {
+                  const lbl = labelFor(swara);
+                  const isTarget = target === swara;
+                  return (
+                    <button
+                      key={`${selected}-${swara}-${index}`}
+                      type="button"
+                      onClick={() => setSelectedLakshanaSwara(lbl)}
+                      className={`cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold transition flex items-center gap-1.5 ${
+                        isTarget
+                          ? "bg-accent text-white ring-2 ring-accent"
+                          : "border border-subtle bg-card text-primary hover:border-accent hover:bg-accent-light hover:text-accent"
+                      }`}
+                    >
+                      <span>{lbl}</span>
+                      <Info size={11} className="opacity-60" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1 text-xs text-secondary rounded-xl bg-card border border-subtle p-3">
+              <p><strong className="text-primary">Type:</strong> {ragaInfo.type || "--"}</p>
+              <p><strong className="text-primary">Arohanam:</strong> {arohanaShown}</p>
+              <p><strong className="text-primary">Avarohanam:</strong> {avarohanaShown}</p>
             </div>
           </div>
-          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-subtle bg-hover p-4">
-            {!sessionActive ? (
+
+          {/* Right Column: Active Session Control */}
+          {activeTab === "guided" ? (
+            <div className="flex flex-col justify-between gap-3 rounded-2xl border border-subtle bg-hover/40 p-4">
+              {!sessionActive ? (
+                <div className="space-y-3">
+                  <h4 className="font-semibold text-primary">Guided Scale Practice</h4>
+                  <p className="text-xs text-secondary leading-relaxed">
+                    Practice each note in order ({scaleDirection.toUpperCase()}). The app plays the reference tone, listens to your violin, and validates intonation.
+                  </p>
+                  <Button onClick={handleStartSession} disabled={loading} size="lg" className="w-full">
+                    Start {scaleDirection === "arohana" ? "Arohana" : scaleDirection === "avarohana" ? "Avarohana" : "Scale"} Practice
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-secondary">Target Note</span>
+                    <span className="text-2xl font-bold text-accent">{targetLabel}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-secondary">
+                    <span>Progress</span>
+                    <span className="font-semibold text-primary">
+                      {progress.current} / {progress.total}
+                    </span>
+                  </div>
+                  <div className="h-2 bg-card rounded-full overflow-hidden border border-subtle">
+                    <div
+                      className="h-full bg-accent transition-all"
+                      style={{
+                        width: progress.total > 0 ? `${(progress.current / progress.total) * 100}%` : "0%",
+                      }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-muted">
+                    <span>Retries: {retries}</span>
+                    <span>Confidence: {confidence !== null ? `${Math.round(confidence * 100)}%` : "--"}</span>
+                    <span>Stability: {stability !== null ? `${Math.round(stability * 100)}%` : "--"}</span>
+                  </div>
+                  {loading && (
+                    <div className="flex items-center gap-3 rounded-xl border border-subtle bg-card px-3 py-2 text-xs">
+                      <Mic className="h-4 w-4 text-accent" />
+                      <AnimatedWave />
+                      <span className="text-secondary">Listening for {targetLabel}...</span>
+                    </div>
+                  )}
+                  <div className="flex gap-2">
+                    <Button
+                      onClick={() => playReference(target)}
+                      variant="secondary"
+                      size="sm"
+                      className="flex-1"
+                      disabled={finished}
+                    >
+                      <Play size={14} className="mr-1" /> Reference
+                    </Button>
+                    <Button
+                      onClick={handleStep}
+                      disabled={loading || finished}
+                      size="sm"
+                      className="flex-1"
+                      variant={finished ? "secondary" : "default"}
+                    >
+                      {finished ? "Completed" : loading ? "Listening..." : "Check Swara"}
+                    </Button>
+                  </div>
+                  <div className="flex justify-between gap-2 pt-1 border-t border-subtle">
+                    <Button variant="ghost" size="sm" onClick={handleEndSession}>
+                      <X className="mr-1 h-3.5 w-3.5" /> End & Save
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={resetSession}>
+                      <RefreshCw className="mr-1 h-3.5 w-3.5" /> Reset
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            /* Sequence Mode Right Column */
+            <div className="flex flex-col justify-between gap-3 rounded-2xl border border-subtle bg-hover/40 p-4">
               <div className="space-y-3">
-                <p className="text-sm text-secondary">
-                  Start a guided session: the app plays each swara's reference tone,
-                  you play it back, and you move on only when the pitch is accepted.
+                <h4 className="font-semibold text-primary">Play Sequence Together</h4>
+                <p className="text-xs text-secondary leading-relaxed">
+                  Record and evaluate a phrase of multiple swaras together. The algorithm aligns your contour and scores note accuracy.
                 </p>
-                <Button onClick={handleStartSession} disabled={loading} size="lg" className="w-full">
-                  Start Session
-                </Button>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-secondary">Target Swara</span>
-                  <span className="text-2xl font-semibold text-primary">{targetLabel}</span>
-                </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-secondary">Progress</span>
-                  <span className="text-primary">
-                    {progress.current} / {progress.total}
-                  </span>
-                </div>
-                <div className="h-2 bg-card rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-accent transition-all"
-                    style={{ width: progress.total > 0 ? `${(progress.current / progress.total) * 100}%` : "0%" }}
+                <div>
+                  <label className="text-xs text-muted">Target Phrase</label>
+                  <input
+                    value={customSequenceInput}
+                    onChange={(e) => setCustomSequenceInput(e.target.value)}
+                    placeholder={exercise.slice(0, 4).join(" ") || "Sa Ri Ga Ma"}
+                    className="mt-1 w-full rounded-xl border border-subtle bg-input px-3 py-2 text-xs text-primary font-mono"
                   />
                 </div>
-                <div className="flex items-center justify-between text-xs text-muted">
-                  <span>Retry: {retries}</span>
-                  <span>
-                    Confidence: {confidence !== null ? `${Math.round(confidence * 100)}%` : "--"}
-                  </span>
-                  <span>
-                    Stability: {stability !== null ? `${Math.round(stability * 100)}%` : "--"}
-                  </span>
+                <div className="flex flex-wrap gap-1.5">
+                  <span className="text-[11px] text-muted">Suggested:</span>
+                  {[
+                    exercise.slice(0, 3).join(" "),
+                    exercise.slice(0, 4).join(" "),
+                    exercise.slice(1, 5).join(" "),
+                  ]
+                    .filter(Boolean)
+                    .map((s, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setCustomSequenceInput(s)}
+                        className="rounded-lg bg-card border border-subtle px-2 py-0.5 text-[11px] text-secondary hover:text-accent hover:border-accent"
+                      >
+                        {s}
+                      </button>
+                    ))}
                 </div>
-                {loading && (
-                  <div className="flex items-center gap-3 rounded-2xl border border-subtle bg-card px-4 py-3">
-                    <Mic className="h-4 w-4 text-accent" />
-                    <AnimatedWave />
-                    <span className="text-xs text-secondary">Listening — play {targetLabel}...</span>
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    onClick={() => playReference(target)}
-                    variant="secondary"
-                    size="lg"
-                    disabled={finished}
-                  >
-                    <Play size={16} className="mr-1" /> Play Reference
-                  </Button>
-                  <Button
-                    onClick={handleStep}
-                    disabled={loading || finished}
-                    size="lg"
-                    variant={finished ? "secondary" : "default"}
-                  >
-                    {finished ? "Completed" : loading ? "Listening..." : "Check Swara"}
-                  </Button>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button variant="ghost" size="sm" onClick={handleEndSession}>
-                    <X className="mr-1 h-4 w-4" /> End & Save
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={resetSession}>
-                    <RefreshCw className="mr-1 h-4 w-4" /> Reset
-                  </Button>
-                </div>
+                <Button
+                  onClick={handleSequencePractice}
+                  disabled={sequenceLoading}
+                  className="w-full"
+                >
+                  <Mic className="mr-1.5 h-4 w-4" />
+                  {sequenceLoading ? "Listening & Analyzing (4s)..." : "Record Sequence"}
+                </Button>
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      {sessionActive && (
+      {/* Swara Lakshana Modal / Floating Details */}
+      <AnimatePresence>
+        {selectedLakshanaSwara && lakshana && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="rounded-3xl border border-accent/30 bg-card p-5 shadow-xl relative"
+          >
+            <button
+              onClick={() => setSelectedLakshanaSwara(null)}
+              className="absolute right-4 top-4 text-muted hover:text-primary transition"
+            >
+              <X size={18} />
+            </button>
+            <div className="flex items-start gap-3">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-light text-accent font-bold text-xl">
+                {lakshana.symbol}
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-xl font-bold text-primary flex items-center gap-2">
+                  <span>{lakshana.name}</span>
+                  <Badge variant="aurora">{selectedLakshanaSwara}</Badge>
+                </h3>
+                <p className="text-xs text-muted">
+                  Just Intonation Ratio: <strong>{lakshana.ratioStr}</strong> ({lakshana.cents.toFixed(1)} cents)
+                  {lakshanaFreq ? ` • Pitch at current Sa: ${lakshanaFreq} Hz` : ""}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-3 text-xs">
+              <div className="rounded-xl border border-subtle bg-hover/40 p-3">
+                <p className="font-semibold text-primary mb-1">Acoustic Nature</p>
+                <p className="text-secondary leading-relaxed">{lakshana.description}</p>
+              </div>
+              <div className="rounded-xl border border-subtle bg-hover/40 p-3">
+                <p className="font-semibold text-primary mb-1">Gamaka & Articulation</p>
+                <p className="text-secondary leading-relaxed">{lakshana.gamaka}</p>
+              </div>
+              <div className="rounded-xl border border-subtle bg-hover/40 p-3">
+                <p className="font-semibold text-primary mb-1">Carnatic Violin Technique</p>
+                <p className="text-secondary leading-relaxed">{lakshana.violinNote}</p>
+              </div>
+            </div>
+
+            <div className="mt-3 flex justify-end gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => playReference(selectedLakshanaSwara)}
+              >
+                <Play size={13} className="mr-1" /> Hear Swara Tone
+              </Button>
+              <Button size="sm" onClick={() => setSelectedLakshanaSwara(null)}>
+                Got it
+              </Button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Sequence Evaluation Results */}
+      {activeTab === "sequence" && sequenceResult && (
+        <Card>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle pb-3">
+              <div>
+                <h3 className="text-lg font-semibold text-primary">Sequence Evaluation Result</h3>
+                <p className="text-xs text-secondary">{sequenceResult.feedback}</p>
+              </div>
+              <Badge variant={sequenceResult.accuracy >= 75 ? "success" : "warning"}>
+                {sequenceResult.accuracy}% Accuracy
+              </Badge>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-secondary">
+                Note-by-Note Breakdown
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-4">
+                {(sequenceResult.matches || []).map((m, idx) => (
+                  <div
+                    key={idx}
+                    className={`rounded-xl border p-3 text-xs flex items-center justify-between ${
+                      m.matched
+                        ? "border-success/30 bg-success/10 text-success"
+                        : "border-warning/30 bg-warning/10 text-secondary"
+                    }`}
+                  >
+                    <div>
+                      <p className="font-semibold text-sm">
+                        Expected: {m.expected}
+                      </p>
+                      <p className="text-xs opacity-80">
+                        Detected: {m.detected || "None"}
+                      </p>
+                    </div>
+                    {m.matched ? (
+                      <CheckCircle2 size={18} className="text-success" />
+                    ) : (
+                      <XCircle size={18} className="text-warning" />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <p className="text-xs text-muted">
+              Notes detected: {sequenceResult.notes_detected_count} • Tested at Sa: {sequenceResult.sa} Hz
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Guided Feedback Cards */}
+      {activeTab === "guided" && sessionActive && (
         <Card>
           <CardContent className="space-y-3 text-center">
             <div className="flex flex-wrap items-center justify-center gap-3">
@@ -345,7 +849,7 @@ const RagaMode = () => {
         </Card>
       )}
 
-      {sessionActive && (
+      {activeTab === "guided" && sessionActive && (
         <div className="grid gap-4 lg:grid-cols-4">
           <Card>
             <CardContent className="space-y-2">

@@ -24,6 +24,18 @@ const RequireAuth = ({ children }) => {
   return children;
 };
 
+const RequireAdmin = ({ children }) => {
+  const { user, loading, isAdmin } = useAuth();
+  if (loading) return null;
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  if (!isAdmin && user.role !== "admin") {
+    return <Navigate to="/courses" replace />;
+  }
+  return children;
+};
+
 const App = () => {
   return (
     <ErrorBoundary>
@@ -37,10 +49,10 @@ const App = () => {
               <Route path="/courses/:chapterId" element={<RequireAuth><ChapterPage /></RequireAuth>} />
               <Route path="/practice" element={<RequireAuth><Practice /></RequireAuth>} />
               <Route path="/analysis" element={<RequireAuth><Analysis /></RequireAuth>} />
-              <Route path="/upload-lesson" element={<RequireAuth><UploadLesson /></RequireAuth>} />
+              <Route path="/upload-lesson" element={<RequireAdmin><UploadLesson /></RequireAdmin>} />
               <Route path="/raga" element={<RequireAuth><RagaMode /></RequireAuth>} />
               <Route path="/chatbot" element={<RequireAuth><Chatbot /></RequireAuth>} />
-              <Route path="/admin/courses" element={<RequireAuth><AdminCoursesPage /></RequireAuth>} />
+              <Route path="/admin/courses" element={<RequireAdmin><AdminCoursesPage /></RequireAdmin>} />
             </Routes>
           </Shell>
         </AuthProvider>

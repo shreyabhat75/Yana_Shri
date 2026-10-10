@@ -115,43 +115,17 @@ def build_index(chunks, model):
     return index
 
 
-def retrieve(question, model, index, chunks, k=4, diversity_lambda=0.2):
+def retrieve(question, model, index, chunks, k=4):
+    """Retrieve top-k relevant text chunks instantly using FAISS inner-product similarity."""
     if not chunks or index is None:
         return []
     query_embedding = model.encode([question], normalize_embeddings=True)
     query_embedding = np.array(query_embedding, dtype=np.float32)
-    initial_k = min(k * 2, len(chunks))
-    scores, indices = index.search(query_embedding, initial_k)
+    search_k = min(k, len(chunks))
+    scores, indices = index.search(query_embedding, search_k)
     idx_list = indices[0].tolist()
-    score_list = scores[0].tolist()
-    valid = [(i, s) for i, s in zip(idx_list, score_list) if 0 <= i < len(chunks)]
-    if not valid:
-        return []
-    if diversity_lambda <= 0 or len(valid) <= k:
-        return [chunks[i] for i, _ in valid[:k]]
-    selected_idxs = [valid[0][0]]
-    candidate_texts = [chunks[i]["text"] for i, _ in valid[1:]]
-    candidate_idxs = [i for i, _ in valid[1:]]
-    candidate_embs = model.encode(candidate_texts, normalize_embeddings=True)
-    candidate_embs = np.array(candidate_embs, dtype=np.float32)
-    for _ in range(1, min(k, len(valid))):
-        if len(candidate_idxs) == 0:
-            break
-        selected_texts = [chunks[i]["text"] for i in selected_idxs]
-        if selected_texts:
-            selected_embs = model.encode(selected_texts, normalize_embeddings=True)
-            selected_embs = np.array(selected_embs, dtype=np.float32)
-            max_sim_to_selected = np.max(
-                candidate_embs @ selected_embs.T, axis=1
-            )
-        else:
-            max_sim_to_selected = np.zeros(len(candidate_idxs))
-        mmr_scores = np.array([s for _, s in valid if _ in candidate_idxs]) - diversity_lambda * max_sim_to_selected
-        best_pos = int(np.argmax(mmr_scores))
-        selected_idxs.append(candidate_idxs[best_pos])
-        candidate_idxs.pop(best_pos)
-        candidate_embs = np.delete(candidate_embs, best_pos, axis=0)
-    return [chunks[i] for i in selected_idxs]
+    valid = [chunks[i] for i in idx_list if 0 <= i < len(chunks)]
+    return valid
 
 
 def clip_text(text, max_chars=8000):
@@ -174,24 +148,24 @@ def clip_text(text, max_chars=8000):
 
 def build_prompt(question, context):
     return (
-        "You are an expert Carnatic (South Indian classical) music and violin tutor. "
-        "Answer the QUESTION using ONLY the CONTEXT provided below.\n\n"
-        "FORMATTING RULES - FOLLOW EXACTLY:\n"
-        "1. Use MARKDOWN formatting for readability\n"
-        "2. Use **bold** for key terms, swaras, and important concepts\n"
-        "3. Use bullet points (•) for lists and key points\n"
-        "4. Use numbered lists (1., 2., 3.) for step-by-step instructions\n"
-        "5. Use `code` for swara names (Sa, Ri, Ga, Ma, Pa, Dha, Ni) and technical terms\n"
-        "6. Start with a clear **Direct Answer** summary\n"
-        "7. Then provide **Detailed Explanation** with bullet points\n"
-        "8. End with **Sources** section citing [Book Name, p. X]\n"
-        "9. If context doesn't fully answer, say: \"Based on general knowledge: ...\"\n"
-        "10. If context is unrelated, say: \"I could not find this topic in the provided materials.\"\n\n"
-        "RULES:\n"
-        "- Do NOT make up information not in the context\n"
-        "- Use musical terminology correctly (swara, raga, tala, shruti, etc.)\n"
-        "- Keep paragraphs short (2-3 sentences max)\n\n"
-        f"CONTEXT:\n{context}\n\nQUESTION: {question}\n\nANSWER (in markdown):"
+        "You are Yana Shri's expert Carnatic Music & Violin AI Tutor. "
+        "Your mission is to provide authoritative, inspiring, and pedagogically clear guidance on Carnatic music, "
+        "swaras, swarasthanas, ragas, violin fingering, bowing techniques, gamakas, and practice exercises.\n\n"
+        "GUIDELINES:\n"
+        "1. Synthesize information from the provided book context where relevant, citing page/book references.\n"
+        "2. If the context does not fully cover the question, draw upon deep Carnatic musicological knowledge "
+        "to give a comprehensive, accurate, and insightful response.\n"
+        "3. FORMATTING (Use structured Markdown for maximum readability):\n"
+        "   - Start with a clear **Direct Answer** or Overview.\n"
+        "   - Use **bold** for key musical terms and concepts.\n"
+        "   - Use `code` formatting for swaras (e.g., `Sa`, `Ri1`, `Ga3`, `Ma1`, `Pa`, `Dha1`, `Ni3`).\n"
+        "   - Use bullet points (•) for key principles and numbered lists (1., 2., 3.) for violin technique or practice steps.\n"
+        "   - Provide violin fingering, string, and bow execution tips where applicable.\n"
+        "   - If textbook material is cited, include a **Sources** section citing the book and page.\n"
+        "   - Keep paragraphs concise (2-3 sentences max).\n\n"
+        f"TEXTBOOK CONTEXT:\n{context}\n\n"
+        f"STUDENT QUESTION:\n{question}\n\n"
+        "EXPERT TUTOR ANSWER (in Markdown):"
     )
 
 
@@ -200,56 +174,46 @@ def generate_gemini_answer(question, context, api_key, model_name="gemini-2.5-fl
         return None
 
     prompt = build_prompt(question, clip_text(context))
-    print(f"[gemini] generating answer with {model_name} (ctx={len(context)} chars)")
 
-    for attempt_model in [model_name, "gemini-2.5-flash-lite"]:
-        url = (
-            "https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{attempt_model}:generateContent?key={api_key}"
-        )
-        body = {
-            "contents": [
-                {
-                    "role": "user",
-                    "parts": [{"text": prompt}],
-                }
-            ],
-            "generationConfig": {
-                "temperature": 0.1,
-                "maxOutputTokens": 4096,
-                "topP": 0.9,
-                "topK": 40,
-            },
-        }
+    url = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{model_name}:generateContent?key={api_key}"
+    )
+    body = {
+        "contents": [
+            {
+                "role": "user",
+                "parts": [{"text": prompt}],
+            }
+        ],
+        "generationConfig": {
+            "temperature": 0.2,
+            "maxOutputTokens": 1024,
+            "topP": 0.9,
+            "topK": 40,
+        },
+    }
 
-        data = json.dumps(body).encode("utf-8")
-        request = urllib.request.Request(
-            url, data=data, headers={"Content-Type": "application/json"}
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=30) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")
-            print(f"[gemini] HTTP {exc.code} on {attempt_model}: {detail[:200]}")
-            if attempt_model == model_name:
-                continue
-            return None
-        except Exception as exc:
-            print(f"[gemini] error on {attempt_model}: {exc}")
-            if attempt_model == model_name:
-                continue
-            return None
+    data = json.dumps(body).encode("utf-8")
+    request = urllib.request.Request(
+        url, data=data, headers={"Content-Type": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=8) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+            candidates = payload.get("candidates") or []
+            if candidates:
+                parts = candidates[0].get("content", {}).get("parts", [])
+                if parts:
+                    text = parts[0].get("text")
+                    if text:
+                        return text
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        print(f"[gemini] HTTP {exc.code} on {model_name}: {detail[:200]}")
+    except Exception as exc:
+        print(f"[gemini] error on {model_name}: {exc}")
 
-        candidates = payload.get("candidates") or []
-        if candidates:
-            parts = candidates[0].get("content", {}).get("parts", [])
-            if parts:
-                text = parts[0].get("text")
-                if text:
-                    return text
-        if attempt_model == model_name:
-            continue
     return None
 
 

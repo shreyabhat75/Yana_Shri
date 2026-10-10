@@ -2,9 +2,15 @@ import time
 import io
 import wave
 import struct
-import sounddevice as sd
 import numpy as np
 import librosa
+
+try:
+    import sounddevice as sd
+    SOUNDDEVICE_AVAILABLE = True
+except Exception:
+    sd = None
+    SOUNDDEVICE_AVAILABLE = False
 
 from utils import SA_FREQ, SWARA_RATIOS, SWARA_VARIANT_RATIOS, LESSONS
 from swara_detection import freq_to_swara
@@ -45,10 +51,15 @@ def generate_reference_tone(swara, sa_freq=SA_FREQ, duration=2.0, samplerate=SAM
 
 
 def record_audio(duration=DURATION, samplerate=SAMPLERATE):
+    if not SOUNDDEVICE_AVAILABLE or sd is None:
+        raise RuntimeError("Server-side audio recording hardware is not available. Audio must be captured on the client.")
     duration = max(MIN_DURATION, min(MAX_DURATION, float(duration)))
-    audio = sd.rec(int(duration * samplerate), samplerate=samplerate, channels=1)
-    sd.wait()
-    return audio.flatten()
+    try:
+        audio = sd.rec(int(duration * samplerate), samplerate=samplerate, channels=1)
+        sd.wait()
+        return audio.flatten()
+    except Exception as exc:
+        raise RuntimeError(f"Server-side audio capture failed: {exc}")
 
 
 def detect_pitch(audio, fmin="C2", fmax="C7"):

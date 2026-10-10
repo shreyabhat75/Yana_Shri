@@ -44,6 +44,24 @@ DEFAULT_RAGAS = {
         "arohana_labeled": "Sa Ri2 Ga3 Pa Ni3 Sa",
         "avarohana_labeled": "Sa Ni3 Pa Ga3 Ri2 Sa",
     },
+    "Mayamalavagowla": {
+        "swaras": ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni"],
+        "variants": ["Sa", "Ri1", "Ga3", "Ma1", "Pa", "Dha1", "Ni3"],
+        "type": "Sampurna (15th Melakarta)",
+        "arohana": "Sa Ri Ga Ma Pa Dha Ni Sa",
+        "avarohana": "Sa Ni Dha Pa Ma Ga Ri Sa",
+        "arohana_labeled": "Sa Ri1 Ga3 Ma1 Pa Dha1 Ni3 Sa",
+        "avarohana_labeled": "Sa Ni3 Dha1 Pa Ma1 Ga3 Ri1 Sa",
+    },
+    "Malahari": {
+        "swaras": ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha"],
+        "variants": ["Sa", "Ri1", "Ga3", "Ma1", "Pa", "Dha1"],
+        "type": "Audava",
+        "arohana": "Sa Ri Ma Pa Dha Sa",
+        "avarohana": "Sa Dha Pa Ma Ga Ri Sa",
+        "arohana_labeled": "Sa Ri1 Ma1 Pa Dha1 Sa",
+        "avarohana_labeled": "Sa Dha1 Pa Ma1 Ga3 Ri1 Sa",
+    },
 }
 
 

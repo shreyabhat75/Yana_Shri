@@ -30,11 +30,21 @@ export const AuthProvider = ({ children }) => {
     setLoading(false);
   }, []);
 
+  const isUserAdmin = (u) => {
+    if (!u) return false;
+    if (u.role === "admin") return true;
+    const email = (u.email || "").toLowerCase();
+    const uname = (u.username || "").toLowerCase();
+    return email === "shreyab232@gmail.com" || uname === "shreyab232";
+  };
+
   const saveAuth = useCallback((token, userData) => {
+    const role = isUserAdmin(userData) ? "admin" : (userData?.role || "user");
+    const userWithRole = { ...userData, role };
     localStorage.setItem("yana_token", token);
-    localStorage.setItem("yana_user", JSON.stringify(userData));
+    localStorage.setItem("yana_user", JSON.stringify(userWithRole));
     setToken(token);
-    setUser(userData);
+    setUser(userWithRole);
   }, []);
 
   const clearAuth = useCallback(() => {
@@ -51,6 +61,7 @@ export const AuthProvider = ({ children }) => {
       email: data.email,
       name: data.name,
       avatar_url: data.avatar_url,
+      role: data.role,
     });
     return data;
   }, [saveAuth]);
@@ -61,6 +72,7 @@ export const AuthProvider = ({ children }) => {
       username: data.username,
       email: data.email,
       name: data.name,
+      role: data.role,
     });
     return data;
   }, [saveAuth]);
@@ -80,6 +92,7 @@ export const AuthProvider = ({ children }) => {
         email: data.email,
         name: data.name,
         avatar_url: data.avatar_url,
+        role: data.role,
       });
     }
     return data;
@@ -89,6 +102,7 @@ export const AuthProvider = ({ children }) => {
     user,
     token,
     loading,
+    isAdmin: isUserAdmin(user),
     login,
     register,
     logout,

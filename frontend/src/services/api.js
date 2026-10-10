@@ -8,7 +8,9 @@ import {
   cachedProgressResponse,
 } from "./progressCache";
 
-const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:5000";
+const API_BASE = import.meta.env.VITE_API_URL !== undefined
+  ? import.meta.env.VITE_API_URL
+  : "http://127.0.0.1:5000";
 
 const api = axios.create({
   baseURL: API_BASE,
@@ -25,6 +27,29 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+export const getTaskStatus = async (taskId) => {
+  const response = await api.get(`/tasks/${taskId}`);
+  return response.data;
+};
+
+export const pollTask = async (taskId, { onProgress, intervalMs = 800, maxTimeoutMs = 180000 } = {}) => {
+  const startTime = Date.now();
+  while (Date.now() - startTime < maxTimeoutMs) {
+    const task = await getTaskStatus(taskId);
+    if (onProgress && typeof task.progress === "number") {
+      onProgress(task.progress, task.status);
+    }
+    if (task.status === "completed") {
+      return task.result;
+    }
+    if (task.status === "failed") {
+      throw new Error(task.error || "Async task execution failed");
+    }
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+  throw new Error("Task timed out while waiting for background processing");
+};
+
 export const uploadPractice = async (file, options = {}) => {
   console.log("POST /upload", file?.name);
   const formData = new FormData();
@@ -35,14 +60,30 @@ export const uploadPractice = async (file, options = {}) => {
   if (options.sa) {
     formData.append("sa", String(options.sa));
   }
+  if (options.async) {
+    formData.append("async", "true");
+  }
   const response = await api.post("/upload", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   });
-  return response.data;
+  const data = response.data;
+  if (data?.status === "queued" && data?.task_id) {
+    return await pollTask(data.task_id, { onProgress: options.onProgress });
+  }
+  return data;
 };
 
-export const getRealtimeFeedback = async (sa) => {
-  console.log("GET /realtime", { sa });
+export const getRealtimeFeedback = async (options = {}) => {
+  if (options && options.audioBlob) {
+    const formData = new FormData();
+    formData.append("audio", options.audioBlob, "realtime.wav");
+    if (options.sa !== undefined) formData.append("sa", String(options.sa));
+    const response = await api.post("/realtime", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return response.data;
+  }
+  const sa = typeof options === "number" || typeof options === "string" ? options : options?.sa;
   const response = await api.get("/realtime", {
     params: sa ? { sa } : {},
   });
@@ -59,19 +100,72 @@ export const startSession = async (lesson, swaras = null) => {
   return response.data;
 };
 
-export const practiceStep = async (payload) => {
-  console.log("POST /practice-step");
+export const practiceStep = async (payload = {}) => {
+  if (payload && payload.audioBlob) {
+    const formData = new FormData();
+    formData.append("audio", payload.audioBlob, "practice.wav");
+    if (payload.retries !== undefined) formData.append("retries", String(payload.retries));
+    if (payload.duration !== undefined) formData.append("duration", String(payload.duration));
+    if (payload.sa !== undefined) formData.append("sa", String(payload.sa));
+    if (payload.session_id !== undefined && payload.session_id !== null) {
+      formData.append("session_id", String(payload.session_id));
+    }
+    const response = await api.post("/practice-step", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return response.data;
+  }
   const response = await api.post("/practice-step", payload || {}, {
     headers: { "Content-Type": "application/json" },
   });
   return response.data;
 };
 
-export const calibrateSa = async (duration = 3.0) => {
-  console.log("POST /calibrate/sa", { duration });
+export const practiceSequence = async (payload = {}) => {
+  if (payload && payload.audioBlob) {
+    const formData = new FormData();
+    formData.append("audio", payload.audioBlob, "sequence.wav");
+    if (payload.expected_swaras) {
+      const seqStr = Array.isArray(payload.expected_swaras)
+        ? payload.expected_swaras.join(" ")
+        : String(payload.expected_swaras);
+      formData.append("expected_swaras", seqStr);
+    }
+    if (payload.sa !== undefined) formData.append("sa", String(payload.sa));
+    if (payload.duration !== undefined) formData.append("duration", String(payload.duration));
+    const response = await api.post("/practice-sequence", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return response.data;
+  }
+  const response = await api.post("/practice-sequence", payload || {}, {
+    headers: { "Content-Type": "application/json" },
+  });
+  return response.data;
+};
+
+export const calibrateSa = async (options = 3.0) => {
+  let payload = {};
+  if (typeof options === "number") {
+    payload = { duration: options };
+  } else if (options && typeof options === "object") {
+    payload = options;
+  }
+
+  if (payload.audioBlob) {
+    const formData = new FormData();
+    formData.append("audio", payload.audioBlob, "calibrate.wav");
+    if (payload.duration !== undefined) formData.append("duration", String(payload.duration));
+    const response = await api.post("/calibrate/sa", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 30000,
+    });
+    return response.data;
+  }
+
   const response = await api.post(
     "/calibrate/sa",
-    { duration },
+    payload,
     { headers: { "Content-Type": "application/json" }, timeout: 30000 }
   );
   return response.data;
@@ -229,9 +323,9 @@ export const adminSetZipVideo = async (chapterId, entry) => {
   return response.data;
 };
 
-export const saveSession = async () => {
-  console.log("POST /save-session");
-  const response = await api.post("/save-session");
+export const saveSession = async (payload = {}) => {
+  console.log("POST /save-session", payload);
+  const response = await api.post("/save-session", payload || {});
   return response.data;
 };
 
@@ -351,21 +445,36 @@ export const fetchRagas = async () => {
   return response.data;
 };
 
-export const ragaPractice = async (payload) => {
-  const response = await api.post("/raga-practice", payload, {
+export const ragaPractice = async (payload = {}) => {
+  if (payload && payload.audioBlob) {
+    const formData = new FormData();
+    formData.append("audio", payload.audioBlob, "raga.wav");
+    if (payload.raga) formData.append("raga", payload.raga);
+    if (payload.exercise) {
+      formData.append(
+        "exercise",
+        Array.isArray(payload.exercise) ? JSON.stringify(payload.exercise) : String(payload.exercise)
+      );
+    }
+    if (payload.sa !== undefined) formData.append("sa", String(payload.sa));
+    if (payload.session_id) formData.append("session_id", payload.session_id);
+    const response = await api.post("/raga-practice", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return response.data;
+  }
+
+  const response = await api.post("/raga-practice", payload || {}, {
     headers: { "Content-Type": "application/json" },
   });
   return response.data;
 };
 
 export const ragaPracticeStep = async (sessionId, payload = {}) => {
-  const response = await api.post("/raga-practice", {
+  return ragaPractice({
     ...payload,
     session_id: sessionId,
-  }, {
-    headers: { "Content-Type": "application/json" },
   });
-  return response.data;
 };
 
 export default api;

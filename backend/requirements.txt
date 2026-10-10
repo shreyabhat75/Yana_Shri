@@ -11,6 +11,10 @@ flask-cors
 python-dotenv
 PyJWT
 google-auth
+soundfile
+scipy
+gunicorn
+sentry-sdk
 
 # Test
 pytest
