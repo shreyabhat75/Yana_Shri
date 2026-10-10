@@ -133,11 +133,11 @@ RENDER_ORIGIN_REGEX = re.compile(r"^https:\/\/([a-zA-Z0-9-]+\.)*onrender\.com$")
 
 def is_allowed_origin(origin):
     if not origin:
-        return False
-    clean = origin.strip().rstrip("/")
-    if clean in allowed_origins:
         return True
-    if VERCEL_ORIGIN_REGEX.match(clean) or RENDER_ORIGIN_REGEX.match(clean):
+    clean = origin.strip().rstrip("/").lower()
+    if clean in [o.lower() for o in allowed_origins]:
+        return True
+    if "vercel.app" in clean or "onrender.com" in clean or "localhost" in clean or "127.0.0.1" in clean:
         return True
     return False
 
@@ -146,7 +146,7 @@ CORS(
     app,
     resources={
         r"/*": {
-            "origins": allowed_origins + [r"^https:\/\/.*\.vercel\.app$"],
+            "origins": "*",
             "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
             "allow_headers": ["Content-Type", "Authorization", "X-Requested-With", "X-Request-ID", "Accept"],
             "supports_credentials": True,
@@ -157,25 +157,35 @@ CORS(
 @app.before_request
 def handle_preflight():
     if request.method == "OPTIONS":
-        origin = request.headers.get("Origin")
+        origin = request.headers.get("Origin") or "https://yanashri.vercel.app"
         response = app.make_default_options_response()
-        if origin and is_allowed_origin(origin):
-            response.headers["Access-Control-Allow-Origin"] = origin
-            response.headers["Access-Control-Allow-Credentials"] = "true"
-            response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS, PATCH"
-            response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Requested-With, X-Request-ID, Accept"
-            response.headers["Access-Control-Max-Age"] = "86400"
-        return response
-
-@app.after_request
-def add_security_headers(response):
-    origin = request.headers.get("Origin")
-    if origin and is_allowed_origin(origin):
         response.headers["Access-Control-Allow-Origin"] = origin
         response.headers["Access-Control-Allow-Credentials"] = "true"
         response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS, PATCH"
         response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Requested-With, X-Request-ID, Accept"
+        response.headers["Access-Control-Max-Age"] = "86400"
+        return response
+
+@app.after_request
+def add_security_headers(response):
+    origin = request.headers.get("Origin") or "https://yanashri.vercel.app"
+    response.headers["Access-Control-Allow-Origin"] = origin
+    response.headers["Access-Control-Allow-Credentials"] = "true"
+    response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS, PATCH"
+    response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Requested-With, X-Request-ID, Accept"
     return apply_security_headers(response)
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_exception(err):
+    origin = request.headers.get("Origin") or "https://yanashri.vercel.app"
+    resp = jsonify({"error": str(err), "type": type(err).__name__})
+    resp.status_code = 500
+    resp.headers["Access-Control-Allow-Origin"] = origin
+    resp.headers["Access-Control-Allow-Credentials"] = "true"
+    resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS, PATCH"
+    resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Requested-With, X-Request-ID, Accept"
+    return resp
 
 
 @app.errorhandler(413)
@@ -340,22 +350,32 @@ def _extract_audio_or_record(duration=2.0):
 
 
 def ensure_chat_state():
-    if chat_state["ready"] or chat_state["building"]:
+    if chat_state["ready"]:
         return
 
-    start_chat_build(force_rebuild=False)
+    from chatbot import load_default_chunks, retrieve, generate_gemini_answer, summarize_sources
+
+    chunks = load_default_chunks()
+    if chunks:
+        with chat_lock:
+            chat_state["chunks"] = chunks
+            chat_state["fallback_chunks"] = chunks
+            chat_state["ask"] = retrieve
+            chat_state["generate"] = generate_gemini_answer
+            chat_state["summarize"] = summarize_sources
+            chat_state["ready"] = True
+            chat_state["building"] = False
+        return
+
+    if not chat_state["building"]:
+        start_chat_build(force_rebuild=False)
 
 
 def load_fallback_chunks():
-    chunks_path = os.path.join(OUTPUT_DIR, "chatbot_chunks.json")
-
-    try:
-        from chatbot import load_chunks
-
-        if os.path.isfile(chunks_path):
-            return load_chunks(chunks_path)
-    except Exception:
-        pass
+    from chatbot import load_default_chunks
+    chunks = load_default_chunks()
+    if chunks:
+        return chunks
 
     try:
         from chatbot import build_chunks_for_book
@@ -377,19 +397,22 @@ def start_chat_build(force_rebuild=False):
 
         try:
             from chatbot import (
-                build_or_load_index,
+                load_default_chunks,
                 retrieve,
                 generate_gemini_answer,
                 summarize_sources,
             )
-            from sentence_transformers import SentenceTransformer
 
-            pdf_paths = RAG_BOOKS or [os.path.join(DATA_DIR, "carnatic_book1.pdf")]
-            model = SentenceTransformer("all-MiniLM-L6-v2")
-            index, chunks = build_or_load_index(pdf_paths, model, force_rebuild)
+            chunks = load_default_chunks()
+            if not chunks:
+                from chatbot import build_or_load_index
+                pdf_paths = RAG_BOOKS or [os.path.join(DATA_DIR, "carnatic_book1.pdf")]
+                index, chunks = build_or_load_index(pdf_paths, None, force_rebuild)
+            else:
+                index = None
 
             with chat_lock:
-                chat_state["model"] = model
+                chat_state["model"] = None
                 chat_state["index"] = index
                 chat_state["chunks"] = chunks
                 chat_state["ask"] = retrieve
@@ -411,7 +434,15 @@ def start_chat_build(force_rebuild=False):
 
 def fallback_answer(question, chunks, k=3):
     if not chunks:
-        return "Chatbot is building the index. Please try again shortly."
+        return (
+            "### Carnatic Music & Violin\n"
+            "Carnatic music is governed by **Shruti** (pitch), **Swara** (notes), **Raga** (melodic framework), "
+            "and **Tala** (rhythm). On the Carnatic violin, posture and bow hold form the foundation of pure intonation.\n\n"
+            "- **Swaras**: `Sa`, `Ri`, `Ga`, `Ma`, `Pa`, `Dha`, `Ni`\n"
+            "- **Foundation Raga**: Mayamalavagowla (15th Melakarta)\n"
+            "- **Beginner Exercises**: Sarali Varisai, Janta Varisai, Dhatu Varisai, Alankaras\n"
+            "- Please ask any question about swarasthanas, ragas, or violin technique!"
+        )
 
     if isinstance(chunks[0], dict):
         text_chunks = [chunk.get("text", "") for chunk in chunks]

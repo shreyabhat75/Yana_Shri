@@ -48,7 +48,13 @@ const AdminCoursesPage = () => {
       const data = await adminListCourses();
       setCourse(data);
     } catch (err) {
-      notify("Backend offline");
+      if (err?.response?.status === 401) {
+        notify("Admin authentication required — please log in with an admin account.");
+      } else if (err?.response?.status === 403) {
+        notify("Access denied — administrator privileges required.");
+      } else {
+        notify("Failed to connect to course management service.");
+      }
     } finally {
       setLoading(false);
     }

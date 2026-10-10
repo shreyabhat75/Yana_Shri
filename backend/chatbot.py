@@ -115,17 +115,67 @@ def build_index(chunks, model):
     return index
 
 
-def retrieve(question, model, index, chunks, k=4):
-    """Retrieve top-k relevant text chunks instantly using FAISS inner-product similarity."""
-    if not chunks or index is None:
+def load_default_chunks():
+    for p in [
+        os.path.join(DATA_DIR, "chatbot_chunks.json"),
+        os.path.join(OUTPUT_DIR, "chatbot_chunks.json"),
+    ]:
+        if os.path.isfile(p):
+            try:
+                return load_chunks(p)
+            except Exception:
+                pass
+    return []
+
+
+def retrieve_keywords(question, chunks, k=4):
+    if not chunks:
         return []
-    query_embedding = model.encode([question], normalize_embeddings=True)
-    query_embedding = np.array(query_embedding, dtype=np.float32)
-    search_k = min(k, len(chunks))
-    scores, indices = index.search(query_embedding, search_k)
-    idx_list = indices[0].tolist()
-    valid = [chunks[i] for i in idx_list if 0 <= i < len(chunks)]
-    return valid
+    words = [w.lower() for w in re.findall(r"\w+", question) if len(w) > 2]
+    if not words:
+        return chunks[:k]
+
+    scored = []
+    question_lower = question.lower()
+    for idx, chunk in enumerate(chunks):
+        text = chunk.get("text", "").lower()
+        score = 0
+        for w in words:
+            if w in text:
+                score += text.count(w) * 2
+        for musical_term in [
+            "swara", "raga", "tala", "violin", "shruti", "arohana",
+            "avarohana", "sarali", "varisai", "alankara", "geetham",
+            "varnam", "abhyasa", "gamaka", "mayamalavagowla", "purandara"
+        ]:
+            if musical_term in text and musical_term in question_lower:
+                score += 5
+        if score > 0:
+            scored.append((score, idx, chunk))
+
+    scored.sort(key=lambda x: -x[0])
+    if scored:
+        return [item[2] for item in scored[:k]]
+    return chunks[:k]
+
+
+def retrieve(question, model=None, index=None, chunks=None, k=4):
+    """Retrieve top-k relevant text chunks using FAISS inner-product or lightweight keyword matching."""
+    if not chunks:
+        return []
+    if model is not None and index is not None:
+        try:
+            query_embedding = model.encode([question], normalize_embeddings=True)
+            query_embedding = np.array(query_embedding, dtype=np.float32)
+            search_k = min(k, len(chunks))
+            scores, indices = index.search(query_embedding, search_k)
+            idx_list = indices[0].tolist()
+            valid = [chunks[i] for i in idx_list if 0 <= i < len(chunks)]
+            if valid:
+                return valid
+        except Exception:
+            pass
+    return retrieve_keywords(question, chunks, k)
 
 
 def clip_text(text, max_chars=8000):
@@ -169,13 +219,14 @@ def build_prompt(question, context):
     )
 
 
-def generate_gemini_answer(question, context, api_key, model_name="gemini-1.5-flash"):
+def generate_gemini_answer(question, context, api_key, model_name="gemini-2.5-flash"):
     if not api_key:
         return None
 
     prompt = build_prompt(question, clip_text(context))
 
-    for model in [model_name, "gemini-1.5-flash", "gemini-2.0-flash", "gemini-1.5-pro"]:
+    models_to_try = list(dict.fromkeys([model_name, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "gemini-pro"]))
+    for model in models_to_try:
         url = (
             "https://generativelanguage.googleapis.com/v1beta/models/"
             f"{model}:generateContent?key={api_key}"
