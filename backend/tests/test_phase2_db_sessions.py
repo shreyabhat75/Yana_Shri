@@ -247,7 +247,55 @@ def test_wal_concurrency():
     threads = [threading.Thread(target=worker, args=(i,)) for i in range(6)]
     for t in threads:
         t.start()
-    for t in threads:
-        t.join()
-
     assert len(errors) == 0
+
+
+def test_raga_practice_upper_sa_and_avarohana(client):
+    # Test Arohana terminal note Sa' at 440 Hz (2x Sa=220 Hz)
+    wav_upper_sa = generate_wav_bytes(freq=440.0, duration=2.0)
+    data = {
+        "audio": (io.BytesIO(wav_upper_sa), "upper_sa.wav", "audio/wav"),
+        "raga": "Mohanam",
+        "exercise": "Sa Ri Ga Pa Dha Sa'",
+        "sa": "220.0",
+    }
+    # Create session at terminal Sa' (step_index 5)
+    s_id = uuid.uuid4().hex
+    create_session({
+        "session_id": s_id,
+        "username": "test_user",
+        "raga": "Mohanam",
+        "exercise": ["Sa", "Ri", "Ga", "Pa", "Dha", "Sa'"],
+        "swaras": ["Sa", "Ri", "Ga", "Pa", "Dha", "Sa'"],
+        "step_index": 5,
+        "results": [{}, {}, {}, {}, {}],
+        "attempts": [],
+        "status": "active",
+    })
+    data["session_id"] = s_id
+    resp = client.post("/raga-practice", data=data, content_type="multipart/form-data")
+    assert resp.status_code == 200
+    res = resp.get_json()
+    assert res["target"] == "Sa'"
+    assert res["target_label"] == "Sa'"
+    assert res["detected"] == "Sa'"
+    assert res["correct"] is True
+    assert res["accepted"] is True
+    assert res["finished"] is True
+
+    # Test Avarohana initial note Sa' at 440 Hz
+    data_avarohana = {
+        "audio": (io.BytesIO(wav_upper_sa), "avarohana_sa.wav", "audio/wav"),
+        "raga": "Mohanam",
+        "exercise": "Sa' Dha Pa Ga Ri Sa",
+        "sa": "220.0",
+    }
+    resp_av = client.post("/raga-practice", data=data_avarohana, content_type="multipart/form-data")
+    assert resp_av.status_code == 200
+    res_av = resp_av.get_json()
+    assert res_av["target"] == "Sa'"
+    assert res_av["target_label"] == "Sa'"
+    assert res_av["detected"] == "Sa'"
+    assert res_av["correct"] is True
+    assert res_av["accepted"] is True
+

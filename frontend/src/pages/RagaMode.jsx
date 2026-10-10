@@ -229,26 +229,43 @@ const RagaMode = () => {
 
   // Build the active exercise based on chosen scale direction
   const exercise = useMemo(() => {
-    const arohana = (ragaInfo.arohana || "").split(/\s+/).filter(Boolean);
-    const avarohana = (ragaInfo.avarohana || "").split(/\s+/).filter(Boolean);
+    let arohana = (ragaInfo.arohana || "").split(/\s+/).filter(Boolean);
+    let avarohana = (ragaInfo.avarohana || "").split(/\s+/).filter(Boolean);
     const baseSwaras = ragaInfo.swaras || [];
 
+    // Ensure terminal note of arohana is Sa' (Tara Sthayi Shadjam)
+    if (arohana.length > 0) {
+      if (arohana[arohana.length - 1] === "Sa") {
+        arohana[arohana.length - 1] = "Sa'";
+      }
+    } else if (baseSwaras.length > 0) {
+      arohana = [...baseSwaras, "Sa'"];
+    }
+
+    // Ensure initial note of avarohana is Sa' and terminal note is Sa
+    if (avarohana.length > 0) {
+      if (avarohana[0] === "Sa") {
+        avarohana[0] = "Sa'";
+      }
+    } else if (baseSwaras.length > 0) {
+      avarohana = ["Sa'", ...[...baseSwaras].reverse()];
+    }
+
     if (scaleDirection === "arohana") {
-      return arohana.length ? arohana : [...baseSwaras, "Sa'"];
+      return arohana;
     }
     if (scaleDirection === "avarohana") {
-      return avarohana.length ? avarohana : ["Sa'", ...[...baseSwaras].reverse()];
+      return avarohana;
     }
-    // Both
-    const asc = arohana.length ? arohana : [...baseSwaras, "Sa'"];
-    const desc = avarohana.length ? avarohana : ["Sa'", ...[...baseSwaras].reverse()];
-    return [...asc, ...desc.slice(1)];
+    // Both: ascending scale followed by descending scale (omitting duplicated upper Sa')
+    return [...arohana, ...avarohana.slice(1)];
   }, [ragaInfo, scaleDirection]);
 
   const variants = useMemo(() => ragaInfo.variants || [], [ragaInfo]);
 
   const labelFor = (swara) => {
     if (!swara) return "--";
+    if (swara === "Sa'") return "Sa'";
     const clean = swara.replace("'", "");
     const baseSwaras = ragaInfo.swaras || [];
     const index = baseSwaras.indexOf(clean);
@@ -412,8 +429,25 @@ const RagaMode = () => {
   };
 
   const targetLabel = target === "--" ? "--" : labelFor(target);
-  const arohanaShown = ragaInfo.arohana_labeled || ragaInfo.arohana || "--";
-  const avarohanaShown = ragaInfo.avarohana_labeled || ragaInfo.avarohana || "--";
+  const arohanaShown = useMemo(() => {
+    const raw = ragaInfo.arohana_labeled || ragaInfo.arohana;
+    if (!raw) return "--";
+    const parts = raw.split(/\s+/).filter(Boolean);
+    if (parts.length > 0 && parts[parts.length - 1] === "Sa") {
+      parts[parts.length - 1] = "Sa'";
+    }
+    return parts.join(" ");
+  }, [ragaInfo]);
+
+  const avarohanaShown = useMemo(() => {
+    const raw = ragaInfo.avarohana_labeled || ragaInfo.avarohana;
+    if (!raw) return "--";
+    const parts = raw.split(/\s+/).filter(Boolean);
+    if (parts.length > 0 && parts[0] === "Sa") {
+      parts[0] = "Sa'";
+    }
+    return parts.join(" ");
+  }, [ragaInfo]);
 
   const lakshana = selectedLakshanaSwara ? getLakshana(selectedLakshanaSwara) : null;
   const currentSa = calibration.saFreq || 220.0;

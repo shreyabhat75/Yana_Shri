@@ -67,6 +67,7 @@ from utils import (
     SA_FREQ,
     LESSONS,
     RAG_BOOKS,
+    SWARA_RATIOS,
     SWARA_VARIANT_RATIOS,
     ensure_dir,
     EXTRACTED_LESSONS_DIR,
@@ -1877,10 +1878,26 @@ def raga_practice():
 
     target = exercise[step_index]
 
-    # Raga-specific swarasthana (e.g. Malahari uses Ri1, not the default Ri2)
+    # Map target swara to its raga-specific swarasthana variant
+    swaras = raga_info.get("swaras") or []
     variants = raga_info.get("variants") or []
-    target_label = variants[step_index] if step_index < len(variants) else target
-    expected_ratio = SWARA_VARIANT_RATIOS.get(target_label)
+
+    clean_target = target.rstrip("'")
+    if target == "Sa'":
+        target_label = "Sa'"
+        expected_ratio = 2.0
+    elif clean_target in swaras:
+        idx = swaras.index(clean_target)
+        variant = variants[idx] if idx < len(variants) else clean_target
+        target_label = f"{variant}'" if target.endswith("'") else variant
+        base_ratio = SWARA_VARIANT_RATIOS.get(variant, SWARA_RATIOS.get(clean_target, 1.0))
+        expected_ratio = base_ratio * (2.0 if target.endswith("'") else 1.0)
+    elif target in SWARA_VARIANT_RATIOS:
+        target_label = target
+        expected_ratio = SWARA_VARIANT_RATIOS.get(target)
+    else:
+        target_label = target
+        expected_ratio = SWARA_RATIOS.get(target, 1.0)
 
     try:
         audio, _ = _extract_audio_or_record(duration=2.0)
@@ -1889,10 +1906,12 @@ def raga_practice():
         return jsonify({"error": f"Audio capture failed: {exc}"}), 400
 
     detected = freq_to_swara(pitch, sa_freq=sa_freq)
+    if (target == "Sa'" or (expected_ratio and expected_ratio >= 1.9)) and detected == "Sa" and pitch and pitch >= sa_freq * 1.7:
+        detected = "Sa'"
     feedback, confidence = feedback_for_pitch(
         pitch, target, sa_freq=sa_freq, expected_ratio=expected_ratio
     )
-    if detected and detected not in raga_info.get("swaras", []):
+    if detected and detected.replace("'", "") not in raga_info.get("swaras", []) and detected != "Sa'":
         feedback = f"{detected} is not part of {raga}"
 
     correct = feedback == "Correct"

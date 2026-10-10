@@ -82,14 +82,19 @@ def feedback_for_pitch(pitch, expected_swara, sa_freq=SA_FREQ, expected_ratio=No
         return "No sound detected", 0.0
 
     detected = freq_to_swara(pitch, sa_freq=sa_freq)
-    ratio = expected_ratio if expected_ratio else SWARA_RATIOS[expected_swara]
+    ratio = expected_ratio if expected_ratio else SWARA_VARIANT_RATIOS.get(expected_swara, SWARA_RATIOS.get(expected_swara, 1.0))
     expected_freq = sa_freq * ratio
     deviation = pitch - expected_freq
     deviation_ratio = abs(deviation) / expected_freq
     # More forgiving: use 4.0 instead of 6.0 so confidence drops slower
     confidence = max(0.0, 1.0 - deviation_ratio * 4.0)
 
-    if detected == expected_swara:
+    # Note match: exact match, or Sa' in high octave register (pitch >= 1.7 * sa_freq)
+    is_note_match = (detected == expected_swara) or (
+        expected_swara == "Sa'" and (detected == "Sa" or detected == "Sa'") and pitch >= sa_freq * 1.7
+    )
+
+    if is_note_match:
         return "Correct", confidence
 
     if deviation > 0:
