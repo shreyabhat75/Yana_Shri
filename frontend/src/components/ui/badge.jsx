@@ -6,10 +6,11 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        success: "bg-aurora-500/20 text-aurora-400",
-        warning: "bg-ember-400/20 text-ember-400",
+        success: "bg-accent-light text-accent",
+        warning: "bg-accent-light text-accent",
         danger: "bg-rose-500/20 text-rose-500",
-        neutral: "bg-white/10 text-white/70",
+        aurora: "bg-accent-light text-accent",
+        neutral: "bg-hover text-secondary",
       },
     },
     defaultVariants: {

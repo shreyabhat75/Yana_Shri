@@ -17,7 +17,7 @@ const AnimatedWave = () => {
       {Array.from({ length: 8 }).map((_, i) => (
         <motion.span
           key={i}
-          className="h-8 w-1 rounded-full bg-aurora-400"
+          className="h-8 w-1 rounded-full bg-accent"
           variants={barVariants}
           animate="animate"
           custom={i}

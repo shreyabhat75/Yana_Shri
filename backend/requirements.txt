@@ -5,6 +5,17 @@ moviepy
 sounddevice
 sentence-transformers
 faiss-cpu
-PyPDF2
+pypdf
 Flask
 flask-cors
+python-dotenv
+PyJWT
+google-auth
+soundfile
+scipy
+gunicorn
+sentry-sdk
+
+# Test
+pytest
+

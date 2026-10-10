@@ -1,0 +1,160 @@
+[
+  {
+    "chapter": 1,
+    "questions": [
+      {
+        "id": "q1",
+        "type": "mcq",
+        "question": "How many basic swaras are there in Carnatic music?",
+        "options": [
+          "5",
+          "7",
+          "12",
+          "16"
+        ],
+        "answer": "7"
+      },
+      {
+        "id": "q2",
+        "type": "truefalse",
+        "question": "Sa is the tonic note and serves as the reference for all other swaras.",
+        "answer": true
+      },
+      {
+        "id": "q3",
+        "type": "match_swara",
+        "question": "Match each swara to its solfege name.",
+        "pairs": [
+          [
+            "Sa",
+            "Shadjam"
+          ],
+          [
+            "Ri",
+            "Rishabham"
+          ],
+          [
+            "Ga",
+            "Gandharam"
+          ],
+          [
+            "Pa",
+            "Panchamam"
+          ]
+        ],
+        "answer": {
+          "Sa": "Shadjam",
+          "Ri": "Rishabham",
+          "Ga": "Gandharam",
+          "Pa": "Panchamam"
+        }
+      },
+      {
+        "id": "q4",
+        "type": "mcq",
+        "question": "Which swara is the perfect fifth above Sa?",
+        "options": [
+          "Ma",
+          "Pa",
+          "Dha",
+          "Ni"
+        ],
+        "answer": "Pa"
+      }
+    ]
+  },
+  {
+    "chapter": 2,
+    "questions": [
+      {
+        "id": "q1",
+        "type": "mcq",
+        "question": "How many Sarali varisais are traditionally taught?",
+        "options": [
+          "Five",
+          "Seven",
+          "Twelve",
+          "Fourteen"
+        ],
+        "answer": "Seven"
+      },
+      {
+        "id": "q2",
+        "type": "truefalse",
+        "question": "Sarali varisais are usually practiced in multiple speeds before moving to other exercises.",
+        "answer": true
+      },
+      {
+        "id": "q3",
+        "type": "mcq",
+        "question": "Which swara pattern is the simplest Sarali varisai?",
+        "options": [
+          "Sa Ri Ga Ma Pa",
+          "Sa Pa Sa Pa",
+          "Sa Sa Pa Pa",
+          "Sa Ni Dha Pa"
+        ],
+        "answer": "Sa Ri Ga Ma Pa"
+      },
+      {
+        "id": "q4",
+        "type": "raga",
+        "question": "Which swara sits exactly between Ga and Ma in the equal-tempered scale used as a reference?",
+        "options": [
+          "Ri",
+          "Pa",
+          "Dha",
+          "There is no swara in between"
+        ],
+        "answer": "There is no swara in between"
+      }
+    ]
+  },
+  {
+    "chapter": 3,
+    "questions": [
+      {
+        "id": "q1",
+        "type": "mcq",
+        "question": "Which swaras are part of Mohanam?",
+        "options": [
+          "Sa Ri Ga Ma Pa",
+          "Sa Ri Ga Pa Ni",
+          "Sa Ri Ma Pa Ni",
+          "Sa Ga Ma Pa Ni"
+        ],
+        "answer": "Sa Ri Ga Ma Pa"
+      },
+      {
+        "id": "q2",
+        "type": "truefalse",
+        "question": "Mohanam's arohana and avarohana are the same (it is a audava raga).",
+        "answer": true
+      },
+      {
+        "id": "q3",
+        "type": "raga",
+        "question": "Which raga shares the swaras Sa Ri Ga Pa Dha?",
+        "options": [
+          "Mohanam",
+          "Shankarabharanam",
+          "Hamsadhwani",
+          "Kalyani"
+        ],
+        "answer": "Hamsadhwani"
+      },
+      {
+        "id": "q4",
+        "type": "mcq",
+        "question": "In Mohanam, which swara is skipped?",
+        "options": [
+          "Ri",
+          "Ga",
+          "Ma",
+          "Dha"
+        ],
+        "answer": "Dha"
+      }
+    ]
+  }
+]

@@ -1,0 +1,3 @@
+[startup] Pre-warming chat index in background...
+ * Serving Flask app 'api'
+ * Debug mode: off

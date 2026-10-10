@@ -29,9 +29,9 @@ const ToastProvider = ({ children }) => {
               initial={{ opacity: 0, x: 40 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 40 }}
-              className="rounded-2xl border border-white/10 bg-night-900/90 px-4 py-3 text-sm shadow-glass"
+              className="rounded-2xl border border-subtle bg-card px-4 py-3 text-sm shadow-glass"
             >
-              <span className="text-white/80">{toast.message}</span>
+              <span className="text-primary">{toast.message}</span>
             </motion.div>
           ))}
         </AnimatePresence>

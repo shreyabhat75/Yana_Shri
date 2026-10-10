@@ -1,20 +1,37 @@
 import numpy as np
 
-from utils import SWARA_RATIOS
+from utils import SWARA_RATIOS, SWARA_ORDER
+
+SWARA_INDEX = {name: idx for idx, name in enumerate(SWARA_ORDER)}
 
 
 def swara_to_index(swara):
-    mapping = {name: idx for idx, name in enumerate(SWARA_RATIOS.keys())}
-    return mapping.get(swara, -1)
+    return SWARA_INDEX.get(swara, -1)
 
 
-def dtw_distance(seq_a, seq_b):
-    """Compute DTW distance between two numeric sequences."""
+def swara_to_cents(swara):
+    if swara not in SWARA_RATIOS:
+        return 0.0
+    return 1200.0 * np.log2(SWARA_RATIOS[swara])
+
+
+def dtw_distance(seq_a, seq_b, use_cents=False):
+    """Compute DTW distance between two numeric sequences.
+    If use_cents=True, uses perceptual cents distance instead of index diff.
+    """
     if len(seq_a) == 0 or len(seq_b) == 0:
         return float("inf"), None
 
-    a = np.array(seq_a, dtype=np.float32)
-    b = np.array(seq_b, dtype=np.float32)
+    first_a = seq_a[0] if seq_a else None
+    if isinstance(first_a, (int, float)):
+        a = np.array(seq_a, dtype=np.float64)
+        b = np.array(seq_b, dtype=np.float64)
+    elif use_cents:
+        a = np.array([swara_to_cents(s) for s in seq_a], dtype=np.float64)
+        b = np.array([swara_to_cents(s) for s in seq_b], dtype=np.float64)
+    else:
+        a = np.array([swara_to_index(s) for s in seq_a], dtype=np.float64)
+        b = np.array([swara_to_index(s) for s in seq_b], dtype=np.float64)
 
     cost = np.abs(a[:, None] - b[None, :])
     dtw = np.zeros_like(cost)
@@ -37,12 +54,12 @@ def dtw_distance(seq_a, seq_b):
     return float(dtw[-1, -1]), dtw
 
 
-def evaluate_performance(detected_swaras, expected_swaras):
+def evaluate_performance(detected_swaras, expected_swaras, use_cents=False):
     """Return alignment cost, accuracy score, and a feedback label."""
     detected_numeric = [swara_to_index(s) for s in detected_swaras if s is not None]
     expected_numeric = [swara_to_index(s) for s in expected_swaras if s is not None]
 
-    distance, _ = dtw_distance(detected_numeric, expected_numeric)
+    distance, _ = dtw_distance(detected_numeric, expected_numeric, use_cents=use_cents)
 
     if not np.isfinite(distance):
         return {
@@ -51,8 +68,9 @@ def evaluate_performance(detected_swaras, expected_swaras):
             "feedback": "No detectable pitch",
         }
 
-    max_possible = max(1, len(detected_numeric))
-    accuracy = max(0.0, 100.0 - (distance / max_possible * 100.0))
+    max_steps = max(1, len(detected_numeric), len(expected_numeric))
+    max_possible_dist = max_steps * max(1, len(SWARA_ORDER) - 1)
+    accuracy = max(0.0, 100.0 * (1.0 - (distance / max_possible_dist)))
 
     if accuracy >= 85:
         feedback = "Excellent"
