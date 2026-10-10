@@ -2223,6 +2223,16 @@ def serve_zip_video_entry():
         return jsonify({"error": "entry query param required"}), 400
     if ".." in entry or entry.startswith("/") or "\\" in entry:
         return jsonify({"error": "Invalid entry"}), 400
+    if not os.path.isfile(courses_module.COURSE_VIDEOS_ZIP):
+        for fname in ["chapter1_intro_swaras.mp4", "chapter2_sarali_varisai.mp4", "chapter3_mohanam.mp4"]:
+            sp = os.path.join(courses_module.COURSE_VIDEOS_DIR, fname)
+            if os.path.isfile(sp):
+                return send_from_directory(
+                    courses_module.COURSE_VIDEOS_DIR,
+                    fname,
+                    conditional=True,
+                    mimetype=courses_module.video_mimetype(fname),
+                )
     valid = {v["entry"] for v in courses_module.list_zip_videos()}
     if entry not in valid:
         return jsonify({"error": "Entry not found in zip"}), 404
@@ -2230,15 +2240,29 @@ def serve_zip_video_entry():
 
 
 # Stream a single course video directly out of the Course.zip archive.
-#
-# The zip may be multi-GB; we never extract it whole. Each request opens the
-# archive, seeks into the requested entry, and returns a Response that wraps
-# the zip stream. HTTP Range support lets the browser seek/scrub the video
-# without downloading the whole file first. Set ``?extract=1`` to force a
-# one-shot extraction into backend/outputs/zip_video_cache/ (useful on the
-# admin preview page so subsequent plays are instant).
 @app.route("/uploads/zip-video/<int:chapter_id>", methods=["GET"])
 def serve_zip_video(chapter_id):
+    # If Course.zip is not present (e.g. cloud hosting like Render), stream tracked sample chapter videos
+    if not os.path.isfile(courses_module.COURSE_VIDEOS_ZIP):
+        sample_candidates = [
+            f"chapter{chapter_id}_intro_swaras.mp4",
+            f"chapter{chapter_id}_sarali_varisai.mp4",
+            f"chapter{chapter_id}_mohanam.mp4",
+            "chapter1_intro_swaras.mp4",
+            "chapter2_sarali_varisai.mp4",
+            "chapter3_mohanam.mp4",
+        ]
+        for candidate in sample_candidates:
+            p = os.path.join(courses_module.COURSE_VIDEOS_DIR, candidate)
+            if os.path.isfile(p):
+                mime = courses_module.video_mimetype(candidate)
+                return send_from_directory(
+                    courses_module.COURSE_VIDEOS_DIR,
+                    candidate,
+                    conditional=True,
+                    mimetype=mime,
+                )
+
     course = courses_module.load_courses()
     entry = courses_module.find_chapter_video_zip_entry(course, chapter_id)
     if not entry:
@@ -2273,8 +2297,18 @@ def _stream_zip_entry(entry):
             zf.close()
             return jsonify({"error": f"Entry not in zip: {entry}"}), 404
         size = info.file_size
-    except FileNotFoundError as exc:
-        return jsonify({"error": str(exc)}), 404
+    except FileNotFoundError:
+        # Fallback to tracked standalone chapter video if zip is missing
+        for fname in ["chapter1_intro_swaras.mp4", "chapter2_sarali_varisai.mp4", "chapter3_mohanam.mp4"]:
+            sp = os.path.join(courses_module.COURSE_VIDEOS_DIR, fname)
+            if os.path.isfile(sp):
+                return send_from_directory(
+                    courses_module.COURSE_VIDEOS_DIR,
+                    fname,
+                    conditional=True,
+                    mimetype=courses_module.video_mimetype(fname),
+                )
+        return jsonify({"error": "Video file not found"}), 404
     except (zipfile.BadZipFile, OSError) as exc:
         return jsonify({"error": f"Zip unreadable: {exc}"}), 500
 

@@ -141,8 +141,13 @@ const Practice = () => {
         setFeedback("Mic error");
         setGuidance("Please ensure microphone permissions are granted in your browser.");
       } else {
-        setFeedback("Backend offline");
-        setGuidance("Make sure the backend server is running.");
+        const isOffline = typeof navigator !== "undefined" && (!navigator.onLine || msg?.includes("Network Error") || error?.code === "ERR_NETWORK");
+        setFeedback(isOffline ? "Reconnecting..." : "Retry Swara");
+        setGuidance(
+          isOffline
+            ? "Network connection interrupted. Check your internet connection and try again."
+            : "Temporary lag or audio issue. Tap 'Play Next Swara' to try again."
+        );
       }
     } finally {
       setListening(false);

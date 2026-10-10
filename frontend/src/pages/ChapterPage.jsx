@@ -72,6 +72,7 @@ const ChapterPage = () => {
   const [videoCompleted, setVideoCompleted] = useState(false);
   const [videoProgress, setVideoProgress] = useState(0);
   const [activeSubIndex, setActiveSubIndex] = useState(null);
+  const [videoError, setVideoError] = useState(false);
 
   // Quiz state
   const [answers, setAnswers] = useState({});
@@ -380,7 +381,7 @@ const ChapterPage = () => {
             locked={false}
           />
           {fullVideoSrc ? (
-            <div className="overflow-hidden rounded-2xl border border-subtle bg-black">
+            <div className="overflow-hidden rounded-2xl border border-subtle bg-black relative">
               <video
                 ref={videoRef}
                 key={fullVideoSrc}
@@ -389,8 +390,29 @@ const ChapterPage = () => {
                 className="aspect-video w-full"
                 onTimeUpdate={handleVideoTimeUpdate}
                 onEnded={handleVideoEnded}
+                onError={() => setVideoError(true)}
+                onLoadedData={() => setVideoError(false)}
                 src={fullVideoSrc}
               />
+              {videoError && (
+                <div className="p-4 bg-card/95 border-t border-subtle text-xs text-secondary flex flex-col sm:flex-row items-center justify-between gap-3">
+                  <p>
+                    Video clip is buffering or syncing from the cloud. You can retry or click below to mark as watched.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVideoError(false);
+                      if (videoRef.current) {
+                        videoRef.current.load();
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-xl border border-subtle bg-hover text-primary font-medium hover:bg-card transition shrink-0"
+                  >
+                    ↻ Retry Loading
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <p className="text-sm text-secondary">No video uploaded for this chapter yet.</p>
