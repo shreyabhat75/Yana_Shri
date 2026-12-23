@@ -66,21 +66,21 @@ const Dashboard = () => {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="space-y-8"
+      className="space-y-5 sm:space-y-8"
     >
-      <section className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+      <section className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
         <div>
           <p className="text-secondary">Welcome back 🎻</p>
           <h2 className="font-display text-4xl font-semibold">
             Master your Carnatic violin journey
           </h2>
           <p className="text-sm text-secondary">
-            Yana Shri • Your Carnatic Violin Companion 🎻
+            Yana Shri • Your Carnatic Violin Companion
           </p>
         </div>
-        <div className="flex gap-3">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:gap-3">
           <Button variant="secondary" onClick={loadSessions} disabled={loading}>
-            {loading ? "Loading..." : "Refresh Practice Log"}
+            {loading ? "Loading..." : <>Refresh<span className="hidden sm:inline"> Practice Log</span></>}
           </Button>
           <Button onClick={handleStartSession} disabled={starting}>
             {starting ? "Starting..." : "Start Session"}
@@ -88,7 +88,7 @@ const Dashboard = () => {
         </div>
       </section>
 
-      <section className="grid gap-4 md:grid-cols-3">
+      <section className="grid gap-3 sm:grid-cols-3 sm:gap-4">
         <StatCard
           label="Accuracy"
           value={
@@ -123,7 +123,7 @@ const Dashboard = () => {
       <section className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardContent className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="flex items-center gap-2 text-lg font-semibold">
                 <BookOpen className="h-5 w-5 text-accent" /> Course Progress
               </h3>
@@ -158,7 +158,7 @@ const Dashboard = () => {
                       key={chapter.id}
                       type="button"
                       onClick={() => navigate(`/courses/${chapter.id}`)}
-                      className="flex w-full items-center justify-between rounded-xl border border-subtle bg-card px-3 py-2 text-left text-sm transition hover:border-hover"
+                      className="flex w-full items-center justify-between gap-2 rounded-xl border border-subtle bg-card px-3 py-2 text-left text-sm transition hover:border-hover"
                     >
                       <span className="font-semibold">Ch {chapter.id}: {chapter.title}</span>
                       <span className="text-xs text-muted">
@@ -217,7 +217,7 @@ const Dashboard = () => {
         <Card>
           <CardContent className="space-y-4">
             <h3 className="text-lg font-semibold">Quick Actions</h3>
-            <div className="flex flex-wrap gap-3">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
               <Button variant="secondary" onClick={() => navigate("/courses")}>
                 Browse courses
               </Button>
@@ -264,7 +264,7 @@ const Dashboard = () => {
                   .map((session) => (
                     <div
                       key={session.session_id}
-                      className="flex items-center justify-between rounded-2xl border border-subtle bg-card px-4 py-3"
+                      className="flex items-center justify-between gap-2 rounded-2xl border border-subtle bg-card px-4 py-3"
                     >
                       <div>
                         <p className="font-semibold">{session.lesson}</p>
@@ -272,7 +272,7 @@ const Dashboard = () => {
                           {new Date(session.start_time).toLocaleString()}
                         </p>
                       </div>
-                      <div className="text-right">
+                      <div className="shrink-0 text-right">
                         <p>{session.accuracy}%</p>
                         <p className="text-xs text-muted">
                           {session.duration_seconds ?? 0}s

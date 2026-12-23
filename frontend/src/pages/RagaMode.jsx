@@ -21,10 +21,10 @@ import {
   fetchRagas,
   ragaPractice,
   practiceSequence,
-  getReferenceToneUrl,
   saveSession,
 } from "../services/api";
 import { useToast } from "../components/ToastProvider.jsx";
+import useReferenceTone from "../hooks/useReferenceTone.js";
 import useCalibration from "../hooks/useCalibration.js";
 import AnimatedWave from "../components/AnimatedWave.jsx";
 import useAudioRecorder from "../hooks/useAudioRecorder.js";
@@ -275,13 +275,12 @@ const RagaMode = () => {
     return swara;
   };
 
-  const playReference = (swara) => {
-    if (!swara) return;
-    const url = getReferenceToneUrl(labelFor(swara), calibration.saFreq || 220);
-    new Audio(url).play();
-  };
+  const { playTone, stopTone } = useReferenceTone(calibration.saFreq);
+  const playReference = (swara) => playTone(labelFor(swara));
 
   const resetSession = () => {
+    stopTone();
+    setSelectedLakshanaSwara(null);
     setSessionId(null);
     setSessionActive(false);
     setFeedback("Select a raga to begin.");
@@ -320,12 +319,9 @@ const RagaMode = () => {
     setLoading(true);
     setGuidance("");
     try {
-      let audioBlob = null;
-      if (typeof window !== "undefined" && navigator?.mediaDevices?.getUserMedia) {
-        setFeedback("Listening to your violin...");
-        const clip = await recorder.recordClip(2.0);
-        audioBlob = clip?.blob || null;
-      }
+      stopTone();
+      setFeedback("Listening to your violin...");
+      const { blob: audioBlob } = await recorder.recordClip(2.0);
 
       setFeedback("Analyzing swara...");
       const data = await ragaPractice({
@@ -378,7 +374,7 @@ const RagaMode = () => {
         setFeedback("Session reset — press Check Swara to continue.");
       } else {
         setFeedback("Input error");
-        setGuidance("Please ensure your microphone is active.");
+        setGuidance(msg?.startsWith("Microphone") ? msg : "Please ensure your microphone is active.");
       }
     } finally {
       setLoading(false);
@@ -407,12 +403,9 @@ const RagaMode = () => {
     setSequenceLoading(true);
     setSequenceResult(null);
     try {
-      let audioBlob = null;
-      if (typeof window !== "undefined" && navigator?.mediaDevices?.getUserMedia) {
-        notify("Listening: play your phrase steadily...");
-        const clip = await recorder.recordClip(4.0);
-        audioBlob = clip?.blob || null;
-      }
+      stopTone();
+      notify("Listening: play your phrase steadily...");
+      const { blob: audioBlob } = await recorder.recordClip(4.0);
       const data = await practiceSequence({
         audioBlob,
         expected_swaras: seqArray,
@@ -422,11 +415,17 @@ const RagaMode = () => {
       setSequenceResult(data);
       notify(`Sequence evaluated: ${data.accuracy}% accuracy`);
     } catch (err) {
-      notify("Failed to evaluate sequence. Check microphone access.");
+      notify(err.message?.startsWith("Microphone") ? err.message : "Failed to evaluate sequence. Check microphone access.");
     } finally {
       setSequenceLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (selectedLakshanaSwara && window.matchMedia("(max-width: 1023px)").matches) {
+      document.getElementById("swara-details")?.scrollIntoView({ block: "nearest" });
+    }
+  }, [selectedLakshanaSwara]);
 
   const targetLabel = target === "--" ? "--" : labelFor(target);
   const arohanaShown = useMemo(() => {
@@ -467,7 +466,7 @@ const RagaMode = () => {
             Master Carnatic ragas: study swara lakshana, practice Arohana & Avarohana, and play phrase sequences together.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge variant={calibration.isCalibrated ? "success" : "neutral"}>
             {calibration.isCalibrated
               ? `Sa: ${calibration.saFreq.toFixed(1)} Hz`
@@ -484,32 +483,32 @@ const RagaMode = () => {
       </section>
 
       {/* Mode Tabs */}
-      <div className="flex gap-2 border-b border-subtle pb-2">
+      <div className="grid grid-cols-2 gap-2 sm:flex border-b border-subtle pb-2">
         <button
           onClick={() => setActiveTab("guided")}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+          className={`flex items-center justify-center gap-2 rounded-xl px-2 sm:px-4 py-2 text-sm font-semibold transition ${
             activeTab === "guided"
               ? "bg-accent text-white"
               : "text-secondary hover:bg-hover"
           }`}
         >
-          <Sparkles size={16} /> Guided Scale Practice
+          <Sparkles size={16} /> <span>Guided Scale<span className="hidden sm:inline"> Practice</span></span>
         </button>
         <button
           onClick={() => setActiveTab("sequence")}
-          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+          className={`flex items-center justify-center gap-2 rounded-xl px-2 sm:px-4 py-2 text-sm font-semibold transition ${
             activeTab === "sequence"
               ? "bg-accent text-white"
               : "text-secondary hover:bg-hover"
           }`}
         >
-          <Layers size={16} /> Phrase & Sequence Mode
+          <Layers size={16} /> <span><span className="hidden sm:inline">Phrase &amp; </span>Sequence<span className="hidden sm:inline"> Mode</span></span>
         </button>
       </div>
 
       {/* Raga Selection Card */}
       <Card>
-        <CardContent className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+        <CardContent className="grid gap-4 sm:gap-6 xl:grid-cols-[1.2fr_1fr]">
           <div className="space-y-4">
             <div>
               <label className="text-xs font-semibold uppercase tracking-wider text-secondary">
@@ -517,6 +516,7 @@ const RagaMode = () => {
               </label>
               {/* High contrast select and options for dark mode visibility */}
               <select
+                aria-label="Raga"
                 value={selected}
                 onChange={(event) => {
                   setSelected(event.target.value);
@@ -537,20 +537,20 @@ const RagaMode = () => {
               <label className="text-xs font-semibold uppercase tracking-wider text-secondary">
                 Scale Direction
               </label>
-              <div className="mt-1 flex flex-wrap gap-2">
+              <div className="mt-1 grid grid-cols-3 gap-1 sm:flex sm:flex-wrap sm:gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setScaleDirection("arohana");
                     resetSession();
                   }}
-                  className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`flex flex-col sm:flex-row items-center justify-center gap-1 rounded-xl px-1 sm:px-3 py-1.5 text-xs font-semibold transition ${
                     scaleDirection === "arohana"
                       ? "bg-accent text-white"
                       : "border border-subtle bg-card text-secondary hover:bg-hover"
                   }`}
                 >
-                  <ArrowUpRight size={14} /> Arohana (Ascending)
+                  <ArrowUpRight size={14} /> Arohana<span className="hidden sm:inline">(Ascending)</span>
                 </button>
                 <button
                   type="button"
@@ -558,13 +558,13 @@ const RagaMode = () => {
                     setScaleDirection("avarohana");
                     resetSession();
                   }}
-                  className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`flex flex-col sm:flex-row items-center justify-center gap-1 rounded-xl px-1 sm:px-3 py-1.5 text-xs font-semibold transition ${
                     scaleDirection === "avarohana"
                       ? "bg-accent text-white"
                       : "border border-subtle bg-card text-secondary hover:bg-hover"
                   }`}
                 >
-                  <ArrowDownRight size={14} /> Avarohana (Descending)
+                  <ArrowDownRight size={14} /> Avarohana<span className="hidden sm:inline">(Descending)</span>
                 </button>
                 <button
                   type="button"
@@ -572,25 +572,25 @@ const RagaMode = () => {
                     setScaleDirection("both");
                     resetSession();
                   }}
-                  className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`flex flex-col sm:flex-row items-center justify-center gap-1 rounded-xl px-1 sm:px-3 py-1.5 text-xs font-semibold transition ${
                     scaleDirection === "both"
                       ? "bg-accent text-white"
                       : "border border-subtle bg-card text-secondary hover:bg-hover"
                   }`}
                 >
-                  <RefreshCw size={12} /> Full Scale (Both)
+                  <RefreshCw size={12} /> Full Scale<span className="hidden sm:inline">(Both)</span>
                 </button>
               </div>
             </div>
 
             {/* Clickable Swaras for Lakshana */}
             <div>
-              <div className="flex items-center justify-between mb-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
                 <span className="text-xs font-semibold uppercase tracking-wider text-secondary">
-                  Swarasthanas (Click for Swara Lakshana)
+                  Swarasthanas
                 </span>
                 <span className="text-[11px] text-muted flex items-center gap-1">
-                  <Info size={12} /> Click swara to view traits
+                  <Info size={12} /> Select a note for details
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -668,13 +668,13 @@ const RagaMode = () => {
                       <span className="text-secondary">Listening for {targetLabel}...</span>
                     </div>
                   )}
-                  <div className="flex gap-2">
+                  <div className="grid gap-2 min-[390px]:grid-cols-2">
                     <Button
                       onClick={() => playReference(target)}
                       variant="secondary"
                       size="sm"
                       className="flex-1"
-                      disabled={finished}
+                      disabled={finished || loading}
                     >
                       <Play size={14} className="mr-1" /> Reference
                     </Button>
@@ -683,12 +683,12 @@ const RagaMode = () => {
                       disabled={loading || finished}
                       size="sm"
                       className="flex-1"
-                      variant={finished ? "secondary" : "default"}
+                      variant={finished ? "secondary" : "primary"}
                     >
                       {finished ? "Completed" : loading ? "Listening..." : "Check Swara"}
                     </Button>
                   </div>
-                  <div className="flex justify-between gap-2 pt-1 border-t border-subtle">
+                  <div className="flex flex-wrap justify-between gap-1 pt-1 border-t border-subtle">
                     <Button variant="ghost" size="sm" onClick={handleEndSession}>
                       <X className="mr-1 h-3.5 w-3.5" /> End & Save
                     </Button>
@@ -756,20 +756,22 @@ const RagaMode = () => {
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="rounded-3xl border border-accent/30 bg-card p-5 shadow-xl relative"
+            id="swara-details"
+            className="rounded-3xl border border-accent/30 bg-card p-4 sm:p-5 shadow-xl relative"
           >
             <button
               onClick={() => setSelectedLakshanaSwara(null)}
-              className="absolute right-4 top-4 text-muted hover:text-primary transition"
+              aria-label="Close swara details"
+              className="absolute right-1 top-1 flex items-center justify-center text-muted hover:text-primary transition"
             >
               <X size={18} />
             </button>
-            <div className="flex items-start gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-light text-accent font-bold text-xl">
+            <div className="flex items-start gap-2 pr-6 sm:gap-3">
+              <div className="flex h-10 w-10 shrink-0 sm:h-12 sm:w-12 items-center justify-center rounded-2xl bg-accent-light text-accent font-bold text-xl">
                 {lakshana.symbol}
               </div>
               <div className="space-y-1">
-                <h3 className="text-xl font-bold text-primary flex items-center gap-2">
+                <h3 className="text-lg sm:text-xl font-bold text-primary flex flex-wrap items-center gap-2">
                   <span>{lakshana.name}</span>
                   <Badge variant="aurora">{selectedLakshanaSwara}</Badge>
                 </h3>
@@ -795,7 +797,7 @@ const RagaMode = () => {
               </div>
             </div>
 
-            <div className="mt-3 flex justify-end gap-2">
+            <div className="mt-3 flex flex-wrap justify-end gap-2">
               <Button
                 size="sm"
                 variant="secondary"
@@ -829,7 +831,7 @@ const RagaMode = () => {
               <p className="text-xs font-semibold uppercase tracking-wider text-secondary">
                 Note-by-Note Breakdown
               </p>
-              <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-4">
+              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                 {(sequenceResult.matches || []).map((m, idx) => (
                   <div
                     key={idx}
@@ -884,7 +886,7 @@ const RagaMode = () => {
       )}
 
       {activeTab === "guided" && sessionActive && (
-        <div className="grid gap-4 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
           <Card>
             <CardContent className="space-y-2">
               <p className="text-sm text-secondary">Current Target</p>

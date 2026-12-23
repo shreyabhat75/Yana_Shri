@@ -60,14 +60,14 @@ const CoursesPage = () => {
           </p>
         </div>
         {progress && (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-baseline gap-2">
+          <div className="flex w-full flex-col gap-2 lg:w-64 lg:shrink-0">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="text-sm text-secondary">Course completion</span>
               <span className="text-2xl font-semibold text-accent">
                 {progress.completion_percent}%
               </span>
             </div>
-            <div className="h-2 w-64 overflow-hidden rounded-full bg-hover">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-hover">
               <div
                 className="h-full bg-gradient-to-r from-aurora-400 to-ember-500"
                 style={{ width: `${progress.completion_percent}%` }}
@@ -91,7 +91,7 @@ const CoursesPage = () => {
         </section>
       )}
 
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {chapters.map((chapter) => {
           const state = decoratedById.get(chapter.id) || {};
           const locked = state.unlocked === false;
@@ -101,16 +101,12 @@ const CoursesPage = () => {
               className={locked ? "opacity-60" : ""}
             >
               <CardContent className="flex h-full flex-col gap-4">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-xs uppercase tracking-wide text-muted">
-                      Chapter {chapter.id}
-                    </p>
-                    <h3 className="font-display text-xl font-semibold">
-                      {chapter.title}
-                    </h3>
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs uppercase tracking-wide text-muted">Chapter {chapter.id}</p>
+                    {statusBadge(state)}
                   </div>
-                  {statusBadge(state)}
+                  <h3 className="font-display text-xl font-semibold">{chapter.title}</h3>
                 </div>
                 <p className="text-sm text-secondary">{chapter.summary}</p>
                 <div className="flex flex-wrap gap-2 text-xs text-muted">
@@ -120,12 +116,12 @@ const CoursesPage = () => {
                 </div>
                 <div className="mt-auto">
                   {locked ? (
-                    <Button variant="secondary" disabled>
+                    <Button className="w-full sm:w-auto" variant="secondary" disabled>
                       <Lock className="mr-2 h-4 w-4" /> Locked
                     </Button>
                   ) : (
-                    <Link to={`/courses/${chapter.id}`}>
-                      <Button>
+                    <Button asChild className="w-full sm:w-auto">
+                      <Link to={`/courses/${chapter.id}`}>
                         {state.completed ? (
                           <>
                             <CheckCircle2 className="mr-2 h-4 w-4" /> Review
@@ -139,8 +135,8 @@ const CoursesPage = () => {
                             <PlayCircle className="mr-2 h-4 w-4" /> Start Chapter
                           </>
                         )}
-                      </Button>
-                    </Link>
+                      </Link>
+                    </Button>
                   )}
                 </div>
               </CardContent>

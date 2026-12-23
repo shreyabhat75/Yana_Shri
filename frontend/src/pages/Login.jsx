@@ -72,59 +72,76 @@ const Login = () => {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="flex min-h-[70vh] items-center justify-center"
+      className="flex min-h-[70dvh] items-center justify-center"
     >
       <Card className="w-full max-w-md">
-        <CardContent className="space-y-5">
-          <div>
-            <h2 className="font-display text-3xl font-semibold text-primary">
-              <span className="bg-gradient-to-r from-aurora-400 to-ember-500 bg-clip-text text-transparent">
-                Yana Shri
-              </span>
-            </h2>
-            <p className="text-sm text-secondary">
-              Your Carnatic Violin Companion
-            </p>
-          </div>
+        <CardContent>
+          <form className="space-y-4 sm:space-y-5" onSubmit={(event) => {
+            event.preventDefault();
+            if (!loading) handleEmailAuth();
+          }}>
+            <div>
+              <h2 className="font-display text-3xl font-semibold text-primary">
+                <span className="bg-gradient-to-r from-aurora-400 to-ember-500 bg-clip-text text-transparent">
+                  Yana Shri
+                </span>
+              </h2>
+              <p className="text-sm text-secondary">
+                Your Carnatic Violin Companion
+              </p>
+            </div>
 
-          {isRegister && (
+            {isRegister && (
+              <input
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Full Name"
+                aria-label="Full name"
+                autoComplete="name"
+                className="w-full rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary placeholder:text-muted"
+              />
+            )}
             <input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Full Name"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder={isRegister ? "Email" : "Email or Username"}
+              aria-label={isRegister ? "Email" : "Email or username"}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoComplete={isRegister ? "email" : "username"}
+              inputMode={isRegister ? "email" : "text"}
               className="w-full rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary placeholder:text-muted"
             />
-          )}
-          <input
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="Email or Username"
-            className="w-full rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary placeholder:text-muted"
-          />
-          <input
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="Password"
-            className="w-full rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary placeholder:text-muted"
-          />
-          <div className="flex gap-3">
-            <Button onClick={handleEmailAuth} disabled={loading} className="flex-1">
-              {loading ? "Please wait" : isRegister ? "Register" : "Login"}
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => setIsRegister(!isRegister)}
-              disabled={loading}
-              className="flex-1"
-            >
-              {isRegister ? "Back to Login" : "Register"}
-            </Button>
-          </div>
+            <input
+              type="password"
+              aria-label="Password"
+              autoComplete={isRegister ? "new-password" : "current-password"}
+              enterKeyHint="go"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="Password"
+              className="w-full rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary placeholder:text-muted"
+            />
+            <div className="flex gap-3">
+              <Button type="submit" disabled={loading} className="flex-1">
+                {loading ? "Please wait" : isRegister ? "Register" : "Login"}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setIsRegister(!isRegister)}
+                disabled={loading}
+                className="flex-1"
+              >
+                {isRegister ? "Back to Login" : "Register"}
+              </Button>
+            </div>
 
+          </form>
           {GOOGLE_CLIENT_ID && (
             <>
-              <div className="relative">
+              <div className="relative my-5">
                 <div className="absolute inset-0 flex items-center">
                   <div className="w-full border-t border-subtle" />
                 </div>

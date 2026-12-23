@@ -77,10 +77,11 @@ const UploadLesson = () => {
       </section>
 
       <Card>
-        <CardContent className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+        <CardContent className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
           <div className="space-y-3">
             <input
               type="file"
+              aria-label="Tutorial recording"
               accept="video/*,audio/*"
               onChange={(event) => setFile(event.target.files[0])}
               className="w-full rounded-2xl border border-subtle bg-input p-3 text-secondary"
@@ -89,19 +90,23 @@ const UploadLesson = () => {
               <input
                 value={lessonName}
                 onChange={(event) => setLessonName(event.target.value)}
+                aria-label="Lesson name"
                 placeholder="Lesson name"
                 className="rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary"
               />
               <input
                 value={raga}
                 onChange={(event) => setRaga(event.target.value)}
+                aria-label="Raga"
                 placeholder="Raga (optional)"
                 className="rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary"
               />
               <input
                 value={saInput}
                 onChange={(event) => setSaInput(event.target.value)}
-                placeholder="Tonic Sa Hz (e.g. 220)"
+                aria-label="Tonic Sa in Hz"
+                inputMode="decimal"
+                placeholder="Sa in Hz (optional)"
                 className="rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary"
               />
             </div>
@@ -134,14 +139,14 @@ const UploadLesson = () => {
             lessons.map((lesson) => (
               <Card key={lesson.lesson_name}>
                 <CardContent className="space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <h4 className="text-lg font-semibold text-primary">{lesson.lesson_name}</h4>
                       <p className="text-xs text-muted">
                         Raga: {lesson.raga} {lesson.chapter_id ? `• Chapter ${lesson.chapter_id}` : ""}
                       </p>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2 sm:shrink-0">
                       {lesson.chapter_id ? (
                         <Button
                           size="sm"

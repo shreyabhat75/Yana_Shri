@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Send, Sparkles, RefreshCw } from "lucide-react";
+import { Send, Sparkles } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Button } from "../components/ui/button.jsx";
 import { Card, CardContent } from "../components/ui/card.jsx";
 import useChat from "../hooks/useChat";
-import { getChatStatus, rebuildChatIndex } from "../services/api";
-import { useToast } from "../components/ToastProvider.jsx";
+import { getChatStatus } from "../services/api";
 
 const SUGGESTIONS = [
   "What are the 12 swarasthanas in Carnatic music?",
@@ -23,6 +22,8 @@ const MarkdownContent = ({ content }) => (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
       components={{
+        table: ({ children }) => <div className="overflow-x-auto"><table>{children}</table></div>,
+        pre: ({ children }) => <pre className="overflow-x-auto">{children}</pre>,
         p: ({ children }) => <p className="mb-2 last:mb-0 leading-relaxed text-secondary">{children}</p>,
         ul: ({ children }) => <ul className="mb-2 list-disc pl-5 space-y-1 text-secondary">{children}</ul>,
         ol: ({ children }) => <ol className="mb-2 list-decimal pl-5 space-y-1 text-secondary">{children}</ol>,
@@ -51,12 +52,13 @@ const MarkdownContent = ({ content }) => (
 const Chatbot = () => {
   const { messages, loading, sendMessage } = useChat();
   const [input, setInput] = useState("");
-  const bottomRef = useRef(null);
+  const historyRef = useRef(null);
+  const pageRef = useRef(null);
   const [status, setStatus] = useState("ready");
   const [showSuggestions, setShowSuggestions] = useState(true);
 
   const handleSend = () => {
-    if (!input.trim()) return;
+    if (!input.trim() || loading) return;
     sendMessage(input);
     setInput("");
     setShowSuggestions(false);
@@ -68,8 +70,23 @@ const Chatbot = () => {
   };
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const history = historyRef.current;
+    if (messages.length > 1) history.scrollTop = history.scrollHeight;
   }, [messages, loading]);
+
+  // Mobile keyboards can resize only the visual viewport (not the page).
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const resize = () => {
+      if (viewport.scale !== 1) return;
+      pageRef.current.style.setProperty("--visible-height", `${viewport.height}px`);
+      pageRef.current.classList.toggle("short-chat", viewport.height < 550);
+    };
+    resize();
+    viewport.addEventListener("resize", resize);
+    return () => viewport.removeEventListener("resize", resize);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -92,23 +109,24 @@ const Chatbot = () => {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="space-y-6"
+      ref={pageRef}
+      className="chat-page flex min-w-0 flex-col gap-3 sm:gap-5"
     >
       <section>
         <h2 className="font-display text-3xl font-semibold text-primary">Knowledge Assistant</h2>
-        <p className="text-secondary">
+        <p className="hidden text-secondary sm:block">
           Ask questions about Carnatic violin, raga theory, bowing, and swarasthana practice.
         </p>
       </section>
 
-      <div className="flex items-center gap-2 rounded-2xl border border-subtle bg-card px-4 py-2.5 text-xs text-secondary shadow-card">
+      <div className="chat-status hidden items-center gap-2 rounded-2xl border border-subtle bg-card px-4 py-2.5 text-xs text-secondary shadow-card sm:flex">
         <span className="h-2 w-2 rounded-full bg-success" />
-        <span>Carnatic Knowledge Index: <strong>Active & Ready</strong></span>
+        <span>Carnatic Knowledge Index: <strong>{status === "ready" ? "Active & Ready" : status}</strong></span>
       </div>
 
-      <Card>
-        <CardContent className="flex h-[65vh] flex-col">
-          <div className="flex-1 space-y-4 overflow-y-auto pr-2">
+      <Card className="min-h-0 flex-1 lg:flex-none">
+        <CardContent className="flex h-full flex-col p-3 lg:h-[65vh]">
+          <div ref={historyRef} role="log" aria-label="Conversation" className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1">
             {showSuggestions && messages.length === 1 && (
               <div className="mb-4">
                 <p className="mb-3 flex items-center gap-2 text-sm text-muted">
@@ -119,7 +137,7 @@ const Chatbot = () => {
                     <button
                       key={i}
                       onClick={() => handleSuggestion(s)}
-                      className="rounded-full border border-subtle bg-card px-3 py-1.5 text-xs text-secondary transition hover:border-hover hover:bg-accent-light hover:text-accent"
+                      className="w-full sm:w-auto rounded-2xl border border-subtle bg-card px-3 py-2 text-left text-sm text-secondary transition hover:border-hover hover:bg-accent-light hover:text-accent"
                     >
                       {s}
                     </button>
@@ -134,7 +152,7 @@ const Chatbot = () => {
                 className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm shadow-card ${
+                  className={`min-w-0 max-w-[95%] sm:max-w-[80%] rounded-2xl px-3 sm:px-4 py-3 text-sm shadow-card ${
                     message.role === "user"
                       ? "bg-accent text-white"
                       : "bg-card text-primary border border-subtle"
@@ -173,27 +191,25 @@ const Chatbot = () => {
                 </div>
               </div>
             )}
-            <div ref={bottomRef} />
           </div>
 
-          <div className="mt-4 flex gap-3">
+          <form className="mt-3 flex shrink-0 gap-2" onSubmit={(event) => {
+            event.preventDefault();
+            handleSend();
+          }}>
             <input
               value={input}
               onChange={(event) => setInput(event.target.value)}
-              placeholder="Ask about swaras, ragas, techniques..."
+              aria-label="Ask a question"
+              enterKeyHint="send"
+              placeholder="Ask about music…"
               className="flex-1 rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary placeholder:text-muted outline-none transition focus:border-accent"
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
-                  event.preventDefault();
-                  handleSend();
-                }
-              }}
             />
-            <Button onClick={handleSend} disabled={loading}>
-              <Send size={16} className="mr-1" />
-              Send
+            <Button type="submit" aria-label="Send" className="px-3 sm:px-4" disabled={loading || !input.trim()}>
+              <Send size={18} />
+              <span className="hidden sm:inline">Send</span>
             </Button>
-          </div>
+          </form>
         </CardContent>
       </Card>
     </motion.div>

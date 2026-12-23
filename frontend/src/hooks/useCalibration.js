@@ -55,16 +55,9 @@ const useCalibration = () => {
       setIsCalibrating(true);
       setError(null);
       try {
-        let audioBlob = null;
-        if (typeof window !== "undefined" && navigator?.mediaDevices?.getUserMedia) {
-          const clip = await recordMicrophoneClip({
-            duration,
-            onVolumeChange: onProgress,
-          });
-          audioBlob = clip?.blob || null;
-        }
+        const { blob } = await recordMicrophoneClip({ duration, onVolumeChange: onProgress });
         const result = await calibrateSa({
-          audioBlob,
+          audioBlob: blob,
           duration,
         });
         return result;

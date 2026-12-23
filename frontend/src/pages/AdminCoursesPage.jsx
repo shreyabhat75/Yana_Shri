@@ -196,7 +196,7 @@ const AdminCoursesPage = () => {
             {(course?.chapters || []).map((chapter) => (
               <div
                 key={chapter.id}
-                className="flex items-center justify-between rounded-2xl border border-subtle bg-card px-4 py-3"
+                className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-subtle bg-card px-4 py-3"
               >
                 <div>
                   <p className="font-semibold">
@@ -206,7 +206,7 @@ const AdminCoursesPage = () => {
                     {(chapter.quiz || []).length} questions · video: {chapter.video || "(none)"}
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex shrink-0 justify-between gap-2">
                   <Button
                     size="sm"
                     variant="secondary"
@@ -224,7 +224,7 @@ const AdminCoursesPage = () => {
                         ),
                         practice: chapter.practice || { swaras: ["Sa", "Ri"], target_accuracy: 70 },
                       });
-                      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+                      document.getElementById("chapter-editor")?.scrollIntoView({ block: "start" });
                     }}
                   >
                     Edit
@@ -232,6 +232,7 @@ const AdminCoursesPage = () => {
                   <Button
                     size="sm"
                     variant="ghost"
+                    aria-label={`Delete chapter ${chapter.id}`}
                     onClick={() => handleDelete(chapter.id)}
                   >
                     <Trash2 className="h-4 w-4" />
@@ -248,7 +249,7 @@ const AdminCoursesPage = () => {
 
       <Card>
         <CardContent className="space-y-4">
-          <h3 className="text-lg font-semibold">Add / update chapter</h3>
+          <h3 id="chapter-editor" className="scroll-mt-4 text-lg font-semibold">Add / update chapter</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1 text-sm">
               <span className="text-secondary">Chapter ID</span>
@@ -301,6 +302,7 @@ const AdminCoursesPage = () => {
               <span className="text-secondary">Upload video</span>
               <input
                 type="file"
+                aria-label="Upload chapter video"
                 accept="video/mp4,video/quicktime,video/webm"
                 onChange={handleUploadVideo}
                 className="block w-full text-sm"
@@ -346,7 +348,7 @@ const AdminCoursesPage = () => {
           </div>
 
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="font-semibold">Quiz questions</h4>
               <Button size="sm" variant="secondary" onClick={addQuestion}>
                 <Plus className="mr-1 h-3 w-3" /> Add question
@@ -357,7 +359,7 @@ const AdminCoursesPage = () => {
                 key={`${q.id}-${index}`}
                 className="space-y-2 rounded-2xl border border-subtle bg-card p-4"
               >
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <select
                     value={q.type}
                     onChange={(e) => {
@@ -371,7 +373,7 @@ const AdminCoursesPage = () => {
                     <option value="match_swara">Match Swara</option>
                     <option value="raga">Raga</option>
                   </select>
-                  <Button size="sm" variant="ghost" onClick={() => removeQuestion(index)}>
+                  <Button size="sm" variant="ghost" aria-label={`Delete question ${index + 1}`} onClick={() => removeQuestion(index)}>
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
@@ -420,7 +422,7 @@ const AdminCoursesPage = () => {
                 {q.type === "match_swara" && (
                   <div className="space-y-2">
                     {(q.pairs || []).map(([k, v], pairIndex) => (
-                      <div key={pairIndex} className="flex gap-2">
+                      <div key={pairIndex} className="grid gap-2 sm:flex">
                         <input
                           type="text"
                           value={k}
@@ -429,7 +431,7 @@ const AdminCoursesPage = () => {
                             pairs[pairIndex] = [e.target.value, v];
                             updateQuestion(index, { pairs });
                           }}
-                          className="w-20 rounded-lg border border-subtle bg-card px-2 py-1 text-sm"
+                          className="w-full rounded-lg border border-subtle bg-card px-2 py-1 text-sm sm:w-20"
                         />
                         <input
                           type="text"
@@ -478,7 +480,7 @@ const AdminCoursesPage = () => {
             </label>
           </div>
 
-          <div className="flex justify-end">
+          <div className="grid sm:flex sm:justify-end">
             <Button onClick={handleSaveChapter}>
               <Save className="mr-2 h-4 w-4" /> Save chapter
             </Button>

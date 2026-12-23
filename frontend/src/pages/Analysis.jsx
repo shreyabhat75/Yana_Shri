@@ -173,12 +173,14 @@ const Analysis = () => {
         <CardContent className="flex flex-col gap-4">
           <input
             type="file"
+            aria-label="Practice recording"
             accept="video/*,audio/*"
             onChange={(event) => setFile(event.target.files[0])}
             className="rounded-2xl border border-subtle bg-card p-3 text-sm text-primary"
           />
           <div className="grid gap-3 sm:grid-cols-2">
             <select
+              aria-label="Raga for analysis"
               value={selectedRaga}
               onChange={(event) => setSelectedRaga(event.target.value)}
               className="rounded-2xl border border-subtle bg-slate-900 text-white px-4 py-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent"
@@ -195,7 +197,9 @@ const Analysis = () => {
               step="0.1"
               min="60"
               max="1500"
-              placeholder="Sa Frequency (Hz) - e.g. 220.0 (optional)"
+              aria-label="Sa frequency in Hz"
+              inputMode="decimal"
+              placeholder="Sa in Hz (optional)"
               value={saFreq}
               onChange={(event) => setSaFreq(event.target.value)}
               className="rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary"
@@ -215,7 +219,7 @@ const Analysis = () => {
               </div>
             </div>
           )}
-          <div className="flex gap-3">
+          <div className="grid gap-2 sm:flex sm:gap-3">
             <Button onClick={handleUpload} disabled={loading} className="flex-1">
               {loading ? `Analyzing... ${taskProgress > 0 ? `${taskProgress}%` : ""}` : "Analyze Audio / Video"}
             </Button>
@@ -236,7 +240,7 @@ const Analysis = () => {
             <p className="text-xs text-secondary mt-0.5">
               Continuous fundamental frequency trajectory across the recording
             </p>
-            <div className="mt-4 h-64">
+            <div className="mt-4 h-52 min-w-0 sm:h-64">
               {loading ? (
                 <div className="h-full w-full rounded-2xl border border-subtle bg-card flex items-center justify-center text-sm text-secondary">
                   Extracting pitch contour...
@@ -245,7 +249,7 @@ const Analysis = () => {
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={chartData}>
                     <XAxis dataKey="index" hide />
-                    <YAxis stroke="#4ade80" domain={["auto", "auto"]} />
+                    <YAxis width={44} tick={{ fontSize: 11 }} stroke="var(--text-secondary)" domain={["auto", "auto"]} />
                     <Tooltip
                       formatter={(val) => [`${Math.round(val)} Hz`, "Pitch"]}
                       labelFormatter={() => "Time"}
@@ -348,10 +352,10 @@ const Analysis = () => {
       {/* Detailed Swarasthana Lakshana Inspector */}
       {activeSwaraDetail && (
         <Card className="border border-accent/40 bg-accent/5">
-          <CardContent className="p-6">
+          <CardContent className="sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle pb-4">
               <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-white font-bold text-xl shadow-md">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-accent text-white font-bold text-xl shadow-md">
                   {activeSwaraDetail.code || getSwaraMeta(activeSwaraDetail.variant || activeSwaraDetail.swara).code}
                 </div>
                 <div>
@@ -371,7 +375,7 @@ const Analysis = () => {
               </Badge>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-4 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 mt-4 text-xs">
               <div className="rounded-xl border border-subtle bg-card p-3">
                 <p className="text-secondary">Detected Frequency</p>
                 <p className="text-base font-bold text-primary mt-1">
@@ -440,7 +444,7 @@ const Analysis = () => {
             </p>
 
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
+              <table className="swara-breakdown w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-subtle text-secondary">
                     <th className="py-2.5 px-3">Swara / Code</th>
@@ -464,13 +468,13 @@ const Analysis = () => {
                       <td className="py-2.5 px-3 font-medium text-primary">
                         {row.name}
                       </td>
-                      <td className="py-2.5 px-3 text-secondary">
+                      <td data-label="Western pitch" className="py-2.5 px-3 text-secondary">
                         {row.western || "--"}
                       </td>
-                      <td className="py-2.5 px-3 font-medium">
+                      <td data-label="Count" className="py-2.5 px-3 font-medium">
                         {row.count} ({row.percentage}%)
                       </td>
-                      <td className="py-2.5 px-3">
+                      <td data-label="Avg. intonation" className="py-2.5 px-3">
                         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                           Math.abs(row.avg_cents_offset || 0) <= 15
                             ? "bg-success/20 text-success"
@@ -481,7 +485,7 @@ const Analysis = () => {
                           {row.avg_cents_offset > 0 ? "+" : ""}{row.avg_cents_offset}c
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 text-secondary truncate max-w-xs">
+                      <td data-label="Technique" className="py-2.5 px-3 text-secondary md:max-w-xs">
                         {row.technique || "--"}
                       </td>
                     </tr>

@@ -58,89 +58,64 @@ export async function recordMicrophoneClip({
   duration = 2.0,
   onVolumeChange = null,
 } = {}) {
-  if (!navigator?.mediaDevices?.getUserMedia) {
-    throw new Error("Microphone access is not supported by your browser or requires HTTPS.");
-  }
-
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: false,
-    },
-  });
-
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  const audioContext = new AudioCtx();
-  const sampleRate = audioContext.sampleRate;
-  const source = audioContext.createMediaStreamSource(stream);
-
-  // ScriptProcessor or Analyser for PCM capture
-  const bufferSize = 4096;
-  const processor = audioContext.createScriptProcessor(bufferSize, 1, 1);
-  const recordedChunks = [];
-
-  let volumeInterval = null;
-  if (onVolumeChange) {
-    const analyser = audioContext.createAnalyser();
-    analyser.fftSize = 256;
-    source.connect(analyser);
-    const dataArray = new Uint8Array(analyser.frequencyBinCount);
-
-    volumeInterval = setInterval(() => {
-      analyser.getByteFrequencyData(dataArray);
-      let sum = 0;
-      for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
-      const avg = sum / dataArray.length;
-      onVolumeChange(Math.min(1, avg / 128));
-    }, 50);
+  if (!navigator.mediaDevices?.getUserMedia || !AudioCtx) {
+    throw new Error("Microphone unavailable. Open this page over HTTPS in Safari or Chrome.");
   }
 
-  processor.onaudioprocess = (e) => {
-    const inputData = e.inputBuffer.getChannelData(0);
-    recordedChunks.push(new Float32Array(inputData));
-  };
+  // Start Web Audio during the tap, before the permission prompt consumes the gesture.
+  const audioContext = new AudioCtx();
+  let stream, processor, source, volumeInterval;
+  try {
+    if (audioContext.state === "suspended") await audioContext.resume();
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    });
+    const sampleRate = audioContext.sampleRate;
+    source = audioContext.createMediaStreamSource(stream);
+    processor = audioContext.createScriptProcessor(4096, 1, 1);
+    const chunks = [];
 
-  source.connect(processor);
-  processor.connect(audioContext.destination);
+    if (onVolumeChange) {
+      const analyser = audioContext.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      volumeInterval = setInterval(() => {
+        analyser.getByteFrequencyData(data);
+        const total = data.reduce((sum, value) => sum + value, 0);
+        onVolumeChange(Math.min(1, total / data.length / 128));
+      }, 50);
+    }
 
-  return new Promise((resolve, reject) => {
-    setTimeout(async () => {
-      try {
-        if (volumeInterval) clearInterval(volumeInterval);
-        if (onVolumeChange) onVolumeChange(0);
+    processor.onaudioprocess = (event) => {
+      chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+    };
+    source.connect(processor);
+    processor.connect(audioContext.destination);
+    await new Promise((resolve) => setTimeout(resolve, Math.max(500, duration * 1000)));
 
-        // Disconnect & cleanup
-        processor.disconnect();
-        source.disconnect();
-        stream.getTracks().forEach((track) => track.stop());
-        await audioContext.close();
-
-        // Concatenate all chunks
-        let totalLength = 0;
-        for (const chunk of recordedChunks) {
-          totalLength += chunk.length;
-        }
-
-        const mergedSamples = new Float32Array(totalLength);
-        let offset = 0;
-        for (const chunk of recordedChunks) {
-          mergedSamples.set(chunk, offset);
-          offset += chunk.length;
-        }
-
-        const blob = encodeWAV(mergedSamples, sampleRate);
-        const base64 = await blobToBase64(blob);
-
-        resolve({
-          blob,
-          base64,
-          duration: totalLength / sampleRate,
-          sampleRate,
-        });
-      } catch (err) {
-        reject(err);
-      }
-    }, Math.max(500, duration * 1000));
-  });
+    const totalLength = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    if (!totalLength) throw new Error("Microphone recorded no audio. Return to this tab and try again.");
+    const samples = new Float32Array(totalLength);
+    let offset = 0;
+    for (const chunk of chunks) {
+      samples.set(chunk, offset);
+      offset += chunk.length;
+    }
+    const blob = encodeWAV(samples, sampleRate);
+    return { blob, base64: await blobToBase64(blob), duration: totalLength / sampleRate, sampleRate };
+  } catch (error) {
+    if (error.name === "NotAllowedError") {
+      throw new Error("Microphone permission denied. Allow microphone access in your browser’s site settings and try again.");
+    }
+    throw error;
+  } finally {
+    clearInterval(volumeInterval);
+    stream?.getTracks().forEach((track) => track.stop());
+    processor?.disconnect();
+    source?.disconnect();
+    await audioContext.close();
+    onVolumeChange?.(0);
+  }
 }

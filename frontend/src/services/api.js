@@ -42,7 +42,9 @@ api.interceptors.request.use((config) => {
         config.headers.Authorization = `Bearer ${raw}`;
       }
     }
-  } catch (_) {}
+  } catch (_) {
+    // Storage can be unavailable in private browsing.
+  }
   return config;
 });
 

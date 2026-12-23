@@ -3,7 +3,7 @@ import { cn } from "../../lib/utils";
 const Card = ({ className, ...props }) => (
   <div
     className={cn(
-      "rounded-3xl border border-subtle bg-card shadow-card",
+      "min-w-0 rounded-2xl sm:rounded-3xl border border-subtle bg-card shadow-card",
       className
     )}
     {...props}
@@ -11,7 +11,7 @@ const Card = ({ className, ...props }) => (
 );
 
 const CardHeader = ({ className, ...props }) => (
-  <div className={cn("px-6 pt-6", className)} {...props} />
+  <div className={cn("px-4 pt-4 sm:px-6 sm:pt-6", className)} {...props} />
 );
 
 const CardTitle = ({ className, ...props }) => (
@@ -23,7 +23,7 @@ const CardDescription = ({ className, ...props }) => (
 );
 
 const CardContent = ({ className, ...props }) => (
-  <div className={cn("px-6 pb-6 pt-4", className)} {...props} />
+  <div className={cn("p-4 sm:px-6 sm:pb-6", className)} {...props} />
 );
 
 export { Card, CardHeader, CardTitle, CardDescription, CardContent };

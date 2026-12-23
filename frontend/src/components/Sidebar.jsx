@@ -19,7 +19,7 @@ const Sidebar = ({ onNavigate }) => {
   const visibleLinks = navLinks.filter((link) => !link.adminOnly || isAdmin);
 
   return (
-    <aside className="sticky top-0 h-screen hidden lg:flex w-72 flex-col gap-6 border-r border-subtle bg-sidebar p-6 overflow-y-auto z-20">
+    <aside className="sticky top-0 h-dvh hidden lg:flex w-60 xl:w-72 shrink-0 flex-col gap-6 border-r border-subtle bg-sidebar p-6 overflow-y-auto z-20">
       <div className="rounded-3xl border border-subtle bg-card p-5">
         <p className="text-sm text-secondary">Your Carnatic Violin Companion</p>
         <h1 className="font-display text-2xl font-semibold text-primary">
@@ -54,7 +54,7 @@ const Sidebar = ({ onNavigate }) => {
       </nav>
       {user && (
         <div className="rounded-3xl bg-accent-light p-4 text-sm">
-          <p className="font-semibold text-accent">{user.name || user.username}</p>
+          <p className="font-semibold text-accent [overflow-wrap:anywhere]">{user.name || user.username}</p>
           <button
             onClick={logout}
             className="mt-2 flex items-center gap-2 text-secondary hover:text-primary transition"

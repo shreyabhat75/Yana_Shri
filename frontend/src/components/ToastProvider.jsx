@@ -21,14 +21,14 @@ const ToastProvider = ({ children }) => {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="fixed right-6 top-6 z-50 flex flex-col gap-3">
+      <div role="status" className="toast-stack pointer-events-none fixed z-50 flex flex-col gap-2">
         <AnimatePresence>
           {toasts.map((toast) => (
             <motion.div
               key={toast.id}
-              initial={{ opacity: 0, x: 40 }}
+              initial={{ opacity: 0, y: -12 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 40 }}
+              exit={{ opacity: 0, y: -12 }}
               className="rounded-2xl border border-subtle bg-card px-4 py-3 text-sm shadow-glass"
             >
               <span className="text-primary">{toast.message}</span>

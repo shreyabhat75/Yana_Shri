@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { NavLink } from "react-router-dom";
+import Modal from "./Modal.jsx";
+import { NavLink, useLocation } from "react-router-dom";
 import Sidebar, { navLinks } from "./Sidebar.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
 import { checkHealth } from "../services/api";
 import { useAuth } from "../contexts/AuthContext";
-import { LogOut, User, Menu, X, Wifi, WifiOff, Info, HelpCircle } from "lucide-react";
+import { LogOut, User, Menu, X, Info, HelpCircle } from "lucide-react";
 import { cn } from "../lib/utils";
 
 const Shell = ({ children }) => {
@@ -13,6 +14,22 @@ const Shell = ({ children }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showStatusHelp, setShowStatusHelp] = useState(false);
   const { user, logout, isAdmin } = useAuth();
+
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [pathname]);
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => {
+      if (desktop.matches) setMobileMenuOpen(false);
+    };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, []);
 
   const visibleLinks = navLinks.filter((link) => !link.adminOnly || isAdmin);
 
@@ -45,152 +62,100 @@ const Shell = ({ children }) => {
 
   return (
     <div className="min-h-screen transition-colors duration-300 bg-background text-primary">
-      {/* Mobile Navigation Drawer */}
-      <AnimatePresence>
-        {mobileMenuOpen && (
-          <>
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              onClick={() => setMobileMenuOpen(false)}
-              className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm lg:hidden"
-            />
-
-            {/* Slide-out Sidebar Drawer */}
-            <motion.div
-              initial={{ x: "-100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "-100%" }}
-              transition={{ type: "spring", damping: 25, stiffness: 250 }}
-              className="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] bg-sidebar border-r border-subtle p-5 flex flex-col justify-between overflow-y-auto lg:hidden shadow-2xl"
-            >
-              <div className="space-y-6">
-                {/* Header with Title and Close Button */}
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="font-display text-xl font-bold">
-                      <span className="bg-gradient-to-r from-aurora-400 to-ember-500 bg-clip-text text-transparent">
-                        Yana Shri
-                      </span>
-                    </h2>
-                    <p className="text-xs text-secondary">Carnatic Violin Companion</p>
-                  </div>
-                  <button
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="rounded-full p-2 text-muted hover:bg-hover hover:text-primary transition"
-                    aria-label="Close menu"
-                  >
-                    <X size={20} />
-                  </button>
-                </div>
-
-                {/* Mobile Navigation Links */}
-                <nav className="flex flex-col gap-1.5">
-                  {visibleLinks.map((link) => {
-                    const Icon = link.icon;
-                    return (
-                      <NavLink
-                        key={link.to}
-                        to={link.to}
-                        end={link.to === "/"}
-                        onClick={() => setMobileMenuOpen(false)}
-                        className={({ isActive }) =>
-                          cn(
-                            "flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold transition",
-                            isActive
-                              ? "bg-accent-light text-accent"
-                              : "text-secondary hover:bg-hover hover:text-primary"
-                          )
-                        }
-                      >
-                        <Icon size={18} />
-                        {link.label}
-                      </NavLink>
-                    );
-                  })}
-                </nav>
-              </div>
-
-              {/* Drawer Bottom Actions */}
-              <div className="space-y-4 pt-6 border-t border-subtle">
-                {/* Backend Status in Drawer */}
-                <div
-                  onClick={() => setShowStatusHelp(!showStatusHelp)}
-                  className="flex items-center justify-between p-3 rounded-2xl border border-subtle bg-card text-xs cursor-pointer hover:bg-hover transition"
-                >
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`h-2.5 w-2.5 rounded-full ${
-                        online ? "bg-success" : "bg-error animate-pulse"
-                      }`}
-                    />
-                    <span className="text-secondary font-medium">
-                      Backend {online ? "Connected" : "Offline"}
+      {mobileMenuOpen && user && (
+        <Modal drawer label="Main menu" onDismiss={() => setMobileMenuOpen(false)}>
+          <div className="flex flex-col justify-between gap-6">
+            <div className="space-y-6">
+              {/* Header with Title and Close Button */}
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="font-display text-xl font-bold">
+                    <span className="bg-gradient-to-r from-aurora-400 to-ember-500 bg-clip-text text-transparent">
+                      Yana Shri
                     </span>
-                  </div>
-                  <HelpCircle size={14} className="text-muted" />
+                  </h2>
+                  <p className="text-xs text-secondary">Carnatic Violin Companion</p>
                 </div>
-
-                {/* Theme & User Profile */}
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <ThemeToggle />
-                    <span className="text-xs text-muted">Theme</span>
-                  </div>
-                  {user && (
-                    <button
-                      onClick={() => {
-                        setMobileMenuOpen(false);
-                        logout();
-                      }}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs text-error hover:bg-error/10 transition"
-                    >
-                      <LogOut size={14} />
-                      <span>Sign Out</span>
-                    </button>
-                  )}
-                </div>
-
-                {user && (
-                  <div className="rounded-2xl bg-accent-light/50 p-3 text-xs">
-                    <p className="text-muted">Signed in as:</p>
-                    <p className="font-semibold text-accent truncate">{user.name || user.username}</p>
-                  </div>
-                )}
+                <button
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-full p-2 text-muted hover:bg-hover hover:text-primary transition"
+                  aria-label="Close menu"
+                >
+                  <X size={20} />
+                </button>
               </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+
+              {/* Mobile Navigation Links */}
+              <nav className="flex flex-col gap-1.5">
+                {visibleLinks.map((link) => {
+                  const Icon = link.icon;
+                  return (
+                    <NavLink
+                      key={link.to}
+                      to={link.to}
+                      end={link.to === "/"}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={({ isActive }) =>
+                        cn(
+                          "flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold transition",
+                          isActive
+                            ? "bg-accent-light text-accent"
+                            : "text-secondary hover:bg-hover hover:text-primary"
+                        )
+                      }
+                    >
+                      <Icon size={18} />
+                      {link.label}
+                    </NavLink>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 border-t border-subtle pt-4">
+              <p className="min-w-0 truncate text-sm font-semibold text-accent">{user.name || user.username}</p>
+              <button
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  logout();
+                }}
+                className="flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-full text-xs text-error hover:bg-error/10 transition"
+              >
+                <LogOut size={14} />
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       <div className="flex">
         {/* Desktop Sidebar */}
         {user ? <Sidebar /> : null}
 
-        <main className="flex-1 min-w-0 px-4 py-4 sm:px-6 sm:py-6 lg:px-10 lg:py-8">
+        <main className="app-main flex-1 min-w-0">
           {/* Top Bar */}
-          <div className="mb-6 flex items-center justify-between lg:justify-end gap-3">
+          <div className="mb-4 flex items-center justify-between gap-1 sm:mb-6 sm:gap-3 lg:justify-end">
             {/* Mobile Header (Hamburger + Brand) */}
-            <div className="flex items-center gap-3 lg:hidden">
+            <div className="flex min-w-0 items-center gap-1.5 sm:gap-3 lg:hidden">
               {user && (
                 <button
                   onClick={() => setMobileMenuOpen(true)}
                   className="p-2 rounded-xl border border-subtle bg-card text-primary hover:bg-hover transition"
                   aria-label="Open menu"
+                  aria-haspopup="dialog"
+                  aria-expanded={mobileMenuOpen}
                 >
                   <Menu size={20} />
                 </button>
               )}
-              <span className="font-display font-bold text-lg bg-gradient-to-r from-aurora-400 to-ember-500 bg-clip-text text-transparent">
+              <span className="whitespace-nowrap font-display font-bold text-base sm:text-lg bg-gradient-to-r from-aurora-400 to-ember-500 bg-clip-text text-transparent">
                 Yana Shri
               </span>
             </div>
 
             {/* Right-aligned Header Controls */}
-            <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-3">
               {user && (
                 <div className="hidden sm:flex items-center gap-2 rounded-full border border-subtle bg-card px-3 py-1.5 text-xs">
                   <User size={14} className="text-muted" />
@@ -210,7 +175,7 @@ const Shell = ({ children }) => {
               {/* Status Pill */}
               <button
                 onClick={() => setShowStatusHelp((prev) => !prev)}
-                className="flex items-center gap-2 rounded-full border border-subtle bg-card px-3 py-1.5 text-xs hover:bg-hover transition cursor-pointer"
+                className="flex items-center gap-1.5 rounded-full border border-subtle bg-card px-2 sm:px-3 py-1.5 text-xs hover:bg-hover transition cursor-pointer"
                 title="Click for connection info"
               >
                 <span

@@ -23,17 +23,17 @@ import {
   practiceStep,
   startSession,
   submitQuiz,
-  getReferenceToneUrl,
 } from "../services/api";
 import { useToast } from "../components/ToastProvider.jsx";
+import useReferenceTone from "../hooks/useReferenceTone.js";
 import useCalibration from "../hooks/useCalibration.js";
 import useProgress from "../hooks/useProgress.js";
 import useAudioRecorder from "../hooks/useAudioRecorder.js";
 
 const StepHeader = ({ icon: Icon, title, status, locked }) => (
-  <div className="flex items-center justify-between rounded-2xl border border-subtle bg-card px-4 py-3">
+  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-subtle bg-card p-3 sm:px-4">
     <div className="flex items-center gap-3">
-      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-light text-accent">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-light text-accent">
         <Icon size={16} />
       </span>
       <span className="font-semibold">{title}</span>
@@ -86,6 +86,7 @@ const ChapterPage = () => {
   const [videoProgress, setVideoProgress] = useState(0);
   const [activeSubIndex, setActiveSubIndex] = useState(null);
   const [videoError, setVideoError] = useState(false);
+  const [retryAsMp4, setRetryAsMp4] = useState(false);
 
   // Quiz state
   const [answers, setAnswers] = useState({});
@@ -126,6 +127,12 @@ const ChapterPage = () => {
         : `${API_BASE}${videoUrl}`)
     : null;
 
+  // Some mobile players cannot decode the original QuickTime lesson.
+  const mp4Src = fullVideoSrc?.startsWith("https://res.cloudinary.com/") && /\.mov$/i.test(fullVideoSrc)
+    ? fullVideoSrc.replace(/\.mov$/i, ".mp4")
+    : null;
+  const playbackSrc = retryAsMp4 && mp4Src ? mp4Src : fullVideoSrc;
+
   const getYouTubeEmbedUrl = (url) => {
     if (!url) return null;
     const match = url.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=))([\w-]{11})/);
@@ -159,6 +166,10 @@ const ChapterPage = () => {
   };
 
   useEffect(() => {
+    setRetryAsMp4(false);
+    setVideoError(false);
+    setVideoProgress(0);
+    setActiveSubIndex(null);
     loadChapter();
     loadAllChapters();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -238,16 +249,7 @@ const ChapterPage = () => {
 
   // ---------------- Practice handling ----------------
 
-  const playPracticeReference = (swara) => {
-    if (!swara) return;
-    try {
-      const url = getReferenceToneUrl(swara, calibration.saFreq || 220);
-      const audio = new Audio(url);
-      audio.play().catch(() => {});
-    } catch (e) {
-      // ignore autoplay restriction
-    }
-  };
+  const { playTone: playPracticeReference, stopTone } = useReferenceTone(calibration.saFreq);
 
   const beginPractice = () => {
     setPracticeResults([]);
@@ -287,11 +289,10 @@ const ChapterPage = () => {
     setPracticeRunning(true);
     setPracticeFeedback("Analyzing violin pitch...");
     try {
-      let audioBlob = null;
-      if (typeof window !== "undefined" && navigator?.mediaDevices?.getUserMedia) {
-        const clip = await recorder.recordClip(2.0);
-        audioBlob = clip?.blob || null;
-      }
+      stopTone();
+      videoRef.current?.pause();
+      subVideoRef.current?.pause();
+      const { blob: audioBlob } = await recorder.recordClip(2.0);
       const result = await practiceStep({
         audioBlob,
         retries: 0,
@@ -345,7 +346,7 @@ const ChapterPage = () => {
         }
       }
     } catch (err) {
-      notify("Practice step failed. Please check microphone.");
+      notify(err.message?.startsWith("Microphone") ? err.message : "Practice step failed. Please check microphone.");
     } finally {
       setPracticeRunning(false);
     }
@@ -382,8 +383,8 @@ const ChapterPage = () => {
       exit={{ opacity: 0 }}
       className="space-y-6"
     >
-      <div className="flex items-center gap-3 text-sm text-muted">
-        <Link to="/courses" className="flex items-center gap-1 hover:text-primary">
+      <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+        <Link to="/courses" className="inline-flex items-center gap-1 hover:text-primary">
           <ArrowLeft size={14} /> Courses
         </Link>
         <ChevronRight size={14} />
@@ -426,15 +427,19 @@ const ChapterPage = () => {
             <div className="overflow-hidden rounded-2xl border border-subtle bg-black relative">
               <video
                 ref={videoRef}
-                key={fullVideoSrc}
+                key={playbackSrc}
                 controls
+                playsInline
                 preload="metadata"
-                className="aspect-video w-full"
+                className="block aspect-video w-full object-contain"
                 onTimeUpdate={handleVideoTimeUpdate}
                 onEnded={handleVideoEnded}
-                onError={() => setVideoError(true)}
+                onError={() => {
+                  if (mp4Src && !retryAsMp4) setRetryAsMp4(true);
+                  else setVideoError(true);
+                }}
                 onLoadedData={() => setVideoError(false)}
-                src={fullVideoSrc}
+                src={playbackSrc}
               />
               {videoError && (
                 <div className="p-4 bg-card/95 border-t border-subtle text-xs text-secondary flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -486,8 +491,9 @@ const ChapterPage = () => {
                     ref={subVideoRef}
                     key={subVideos[activeSubIndex].entry}
                     controls
+                    playsInline
                     preload="metadata"
-                    className="aspect-video w-full"
+                    className="block aspect-video w-full object-contain"
                     src={subVideoSrc(subVideos[activeSubIndex].entry)}
                   />
                 </div>
@@ -495,7 +501,7 @@ const ChapterPage = () => {
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-            <div className="h-1 w-64 overflow-hidden rounded-full bg-hover">
+            <div className="h-1 w-full sm:w-64 overflow-hidden rounded-full bg-hover">
               <div
                 className="h-full bg-accent transition-all"
                 style={{ width: `${videoProgress}%` }}
@@ -519,7 +525,7 @@ const ChapterPage = () => {
             locked={!quizUnlocked}
           />
           {!quizUnlocked && (
-            <p className="rounded-2xl border border-subtle bg-warning px-4 py-3 text-sm text-secondary">
+            <p className="rounded-2xl border border-subtle bg-accent-light px-4 py-3 text-sm text-secondary">
               Watch the video first to unlock the quiz.
             </p>
           )}
@@ -537,11 +543,12 @@ const ChapterPage = () => {
                         <button
                           key={opt}
                           type="button"
+                          aria-pressed={answers[q.id] === opt}
                           onClick={() => setAnswer(q.id, opt)}
                           disabled={quizResult?.passed}
                           className={`rounded-xl border px-3 py-2 text-left text-sm transition ${
                             answers[q.id] === opt
-                              ? "border-subtle bg-accent-light"
+                              ? "border-current bg-accent-light text-accent font-semibold"
                               : "border-subtle bg-card hover:border-hover"
                           }`}
                         >
@@ -552,16 +559,17 @@ const ChapterPage = () => {
                   ) : null}
 
                   {q.type === "truefalse" ? (
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       {[true, false].map((value) => (
                         <button
                           key={String(value)}
                           type="button"
+                          aria-pressed={answers[q.id] === value}
                           onClick={() => setAnswer(q.id, value)}
                           disabled={quizResult?.passed}
                           className={`rounded-xl border px-4 py-2 text-sm transition ${
                             answers[q.id] === value
-                              ? "border-subtle bg-accent-light"
+                              ? "border-current bg-accent-light text-accent font-semibold"
                               : "border-subtle bg-card hover:border-hover"
                           }`}
                         >
@@ -614,7 +622,7 @@ const ChapterPage = () => {
                 <p className="text-xs text-muted">
                   Need {passThreshold}% to unlock practice.
                 </p>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {quizResult && !quizResult.passed && (
                     <Button variant="secondary" onClick={retakeQuiz}>
                       Retry quiz
@@ -656,19 +664,19 @@ const ChapterPage = () => {
             locked={!practiceUnlocked}
           />
           {!practiceUnlocked && (
-            <p className="rounded-2xl border border-subtle bg-warning px-4 py-3 text-sm text-secondary">
+            <p className="rounded-2xl border border-subtle bg-accent-light px-4 py-3 text-sm text-secondary">
               Pass the quiz to unlock the practice session.
             </p>
           )}
           {practiceUnlocked && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm text-secondary">
+                <p className="flex flex-wrap items-center gap-1.5 text-sm text-secondary">
                   Target swaras:{" "}
                   {swaras.map((sw, idx) => (
                     <span
                       key={`${sw}-${idx}`}
-                      className={`mx-1 rounded-lg px-2 py-1 text-xs font-semibold ${
+                      className={`rounded-lg px-2 py-1 text-xs font-semibold ${
                         practiceActive && practiceIndex === idx
                           ? "bg-accent text-white"
                           : "bg-hover text-secondary"
@@ -704,6 +712,7 @@ const ChapterPage = () => {
                     <Button
                       size="sm"
                       variant="secondary"
+                      disabled={practiceRunning}
                       onClick={() => playPracticeReference(practiceTarget || swaras[practiceIndex])}
                     >
                       <Play size={13} className="mr-1" /> Play Reference Tone
@@ -723,7 +732,7 @@ const ChapterPage = () => {
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="grid gap-2 sm:flex sm:flex-wrap sm:items-center">
                 <Button onClick={startChapterPractice} disabled={practiceRunning || state.practice_completed}>
                   {state.practice_completed ? "Practice again" : practiceActive ? "Restart practice" : "Start practice"}
                 </Button>
@@ -741,7 +750,7 @@ const ChapterPage = () => {
                 )}
               </div>
               {state.practice_completed && (
-                <div className="rounded-2xl border border-subtle bg-success px-4 py-3 text-sm text-success">
+                <div className="rounded-2xl border border-subtle bg-accent-light px-4 py-3 text-sm text-accent">
                   ✓ Practice completed with {state.practice_accuracy}% accuracy. Chapter done!
                 </div>
               )}
