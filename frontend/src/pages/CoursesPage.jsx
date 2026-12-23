@@ -26,7 +26,7 @@ const CoursesPage = () => {
       const result = await getCourses();
       setData(result);
     } catch (err) {
-      notify("Backend offline");
+      notify("Couldn’t load courses. Please try again.");
     } finally {
       setLoading(false);
     }

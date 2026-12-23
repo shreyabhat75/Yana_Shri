@@ -1,80 +1,129 @@
-import { useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
-import { Send, Sparkles } from "lucide-react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowLeft, BookOpen, ChevronRight, ExternalLink, Loader2, Send, Sparkles, Zap } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Button } from "../components/ui/button.jsx";
-import { Card, CardContent } from "../components/ui/card.jsx";
+import { Card } from "../components/ui/card.jsx";
 import useChat from "../hooks/useChat";
-import { getChatStatus } from "../services/api";
+import { questions } from "../lib/chatFaqs";
+import "./Chatbot.css";
 
-const SUGGESTIONS = [
-  "What are the 12 swarasthanas in Carnatic music?",
-  "Explain the difference between raga and tala",
-  "How to practice Sarali Varisai on violin?",
-  "What is the structure of a krithi?",
-  "How to hold a violin bow correctly?",
-  "Explain the 72 melakarta raga system",
-];
+const topics = ["Popular", ...new Set(questions.map(item => item.topic))];
 
-const MarkdownContent = ({ content }) => (
-  <div className="leading-relaxed text-sm space-y-2">
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      components={{
-        table: ({ children }) => <div className="overflow-x-auto"><table>{children}</table></div>,
-        pre: ({ children }) => <pre className="overflow-x-auto">{children}</pre>,
-        p: ({ children }) => <p className="mb-2 last:mb-0 leading-relaxed text-secondary">{children}</p>,
-        ul: ({ children }) => <ul className="mb-2 list-disc pl-5 space-y-1 text-secondary">{children}</ul>,
-        ol: ({ children }) => <ol className="mb-2 list-decimal pl-5 space-y-1 text-secondary">{children}</ol>,
-        li: ({ children }) => <li className="leading-relaxed">{children}</li>,
-        strong: ({ children }) => <strong className="font-semibold text-primary">{children}</strong>,
-        code: ({ children }) => (
-          <code className="rounded bg-accent-light px-1.5 py-0.5 text-xs font-mono font-semibold text-accent border border-accent/20">
-            {children}
-          </code>
-        ),
-        blockquote: ({ children }) => (
-          <blockquote className="border-l-2 border-accent pl-3 py-1 my-2 bg-hover/50 italic text-muted text-xs rounded-r-lg">
-            {children}
-          </blockquote>
-        ),
-        h1: ({ children }) => <h1 className="mb-2 mt-3 text-base font-bold text-accent border-b border-subtle pb-1">{children}</h1>,
-        h2: ({ children }) => <h2 className="mb-2 mt-3 text-sm font-bold text-primary">{children}</h2>,
-        h3: ({ children }) => <h3 className="mb-1 mt-2 text-xs font-bold uppercase tracking-wider text-accent">{children}</h3>,
-      }}
-    >
-      {content}
-    </ReactMarkdown>
-  </div>
-);
+const QuestionList = ({ onSelect }) => {
+  const [topic, setTopic] = useState("Popular");
+  const items = questions.filter(item => topic === "Popular" ? item.featured : item.topic === topic);
+
+  return (
+    <section aria-label="Frequently asked questions" className="mx-auto w-full max-w-4xl">
+      <h3 className="flex items-center gap-2 text-base font-semibold text-primary sm:text-lg">
+        <Zap size={18} className="text-accent" aria-hidden /> Instant answers
+      </h3>
+      <div role="group" aria-label="Question topics" className="my-3 flex flex-wrap gap-1 sm:my-5 sm:gap-2">
+        {topics.map(name => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={name === topic}
+            onClick={() => setTopic(name)}
+            className={`rounded-full px-3 py-2 text-sm font-medium transition-colors sm:px-4 ${
+              name === topic ? "bg-accent text-white" : "bg-hover text-secondary hover:text-accent"
+            }`}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-2 md:grid-cols-2 md:gap-3">
+        {items.map(({ question }) => (
+          <button
+            key={question}
+            type="button"
+            onClick={() => onSelect(question)}
+            className="flex items-center justify-between gap-2 rounded-2xl border border-subtle px-3 py-3 text-left text-sm font-medium leading-relaxed text-primary transition-colors hover:bg-accent-light hover:text-accent sm:px-5 sm:py-5 sm:text-base"
+          >
+            {question}
+            <ChevronRight size={17} className="text-accent" aria-hidden />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+};
+
+const markdownComponents = {
+  table: ({ children }) => (
+    <div className="overflow-x-auto rounded-xl border border-subtle">
+      <table>{children}</table>
+    </div>
+  ),
+  a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>,
+  img: ({ alt }) => alt || null,
+};
+
+const Message = memo(function Message({ message }) {
+  if (message.role === "user") {
+    return (
+      <p className="ml-auto w-fit max-w-[95%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-4 py-3 text-sm leading-relaxed text-white sm:max-w-[85%] sm:text-base">
+        {message.content}
+      </p>
+    );
+  }
+  return (
+    <article className="min-w-0">
+      <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-accent">
+        <Sparkles size={16} aria-hidden /> Yana Shri
+        {message.kind === "book" && <span className="text-xs font-normal text-muted">Lesson excerpts</span>}
+      </div>
+      <div className="chat-answer text-primary">
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+          {message.content}
+        </ReactMarkdown>
+      </div>
+      {message.sources?.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted">
+          <BookOpen size={14} aria-label="Sources" />
+          {message.sources.map((source, i) => (
+            source.url?.startsWith("https://") ? (
+              <a key={i} href={source.url} target="_blank" rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-accent underline underline-offset-2">
+                {source.label} <ExternalLink size={12} aria-hidden />
+              </a>
+            ) : (
+              <span key={i} className="rounded-lg bg-hover px-2 py-1">
+                {source.label || `p. ${source.page}`}
+              </span>
+            )
+          ))}
+        </div>
+      )}
+    </article>
+  );
+});
 
 const Chatbot = () => {
   const { messages, loading, sendMessage } = useChat();
   const [input, setInput] = useState("");
-  const historyRef = useRef(null);
+  const [browsing, setBrowsing] = useState(false);
   const pageRef = useRef(null);
-  const [status, setStatus] = useState("ready");
-  const [showSuggestions, setShowSuggestions] = useState(true);
+  const historyRef = useRef(null);
+  const questionRef = useRef(null);
+  const showQuestions = browsing || !messages.length;
 
-  const handleSend = () => {
-    if (!input.trim() || loading) return;
-    sendMessage(input);
-    setInput("");
-    setShowSuggestions(false);
-  };
-
-  const handleSuggestion = (text) => {
+  const ask = (text) => {
+    if (!text.trim() || loading) return;
     sendMessage(text);
-    setShowSuggestions(false);
+    setBrowsing(false);
+    setInput("");
   };
 
-  useEffect(() => {
+  // Keep the start of a long answer visible, without scrolling the whole page.
+  useLayoutEffect(() => {
     const history = historyRef.current;
-    if (messages.length > 1) history.scrollTop = history.scrollHeight;
-  }, [messages, loading]);
+    if (questionRef.current) history.scrollTop = questionRef.current.offsetTop;
+  }, [messages]);
 
-  // Mobile keyboards can resize only the visual viewport (not the page).
+  // Mobile keyboards can resize only the visual viewport.
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
@@ -88,131 +137,57 @@ const Chatbot = () => {
     return () => viewport.removeEventListener("resize", resize);
   }, []);
 
-  useEffect(() => {
-    let mounted = true;
-    const checkStatus = async () => {
-      try {
-        const data = await getChatStatus();
-        if (mounted) {
-          setStatus(data.status || "ready");
-        }
-      } catch (error) {
-        if (mounted) setStatus("ready");
-      }
-    };
-    checkStatus();
-    return () => { mounted = false; };
-  }, []);
-
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      ref={pageRef}
-      className="chat-page flex min-w-0 flex-col gap-3 sm:gap-5"
-    >
+    <div ref={pageRef} className="chat-page flex min-w-0 flex-col gap-3 sm:gap-5">
       <section>
         <h2 className="font-display text-3xl font-semibold text-primary">Knowledge Assistant</h2>
-        <p className="hidden text-secondary sm:block">
-          Ask questions about Carnatic violin, raga theory, bowing, and swarasthana practice.
-        </p>
+        <p className="hidden text-secondary sm:block">Explore Carnatic violin, ragas and practice techniques.</p>
       </section>
-
-      <div className="chat-status hidden items-center gap-2 rounded-2xl border border-subtle bg-card px-4 py-2.5 text-xs text-secondary shadow-card sm:flex">
-        <span className="h-2 w-2 rounded-full bg-success" />
-        <span>Carnatic Knowledge Index: <strong>{status === "ready" ? "Active & Ready" : status}</strong></span>
-      </div>
-
-      <Card className="min-h-0 flex-1 lg:flex-none">
-        <CardContent className="flex h-full flex-col p-3 lg:h-[65vh]">
-          <div ref={historyRef} role="log" aria-label="Conversation" className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1">
-            {showSuggestions && messages.length === 1 && (
-              <div className="mb-4">
-                <p className="mb-3 flex items-center gap-2 text-sm text-muted">
-                  <Sparkles size={14} /> Try asking:
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {SUGGESTIONS.map((s, i) => (
-                    <button
-                      key={i}
-                      onClick={() => handleSuggestion(s)}
-                      className="w-full sm:w-auto rounded-2xl border border-subtle bg-card px-3 py-2 text-left text-sm text-secondary transition hover:border-hover hover:bg-accent-light hover:text-accent"
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {messages.map((message, index) => (
-              <div
-                key={index}
-                className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
-              >
-                <div
-                  className={`min-w-0 max-w-[95%] sm:max-w-[80%] rounded-2xl px-3 sm:px-4 py-3 text-sm shadow-card ${
-                    message.role === "user"
-                      ? "bg-accent text-white"
-                      : "bg-card text-primary border border-subtle"
-                  }`}
-                >
-                  {message.role === "user" ? (
-                    <p className="leading-relaxed whitespace-pre-wrap">{message.content}</p>
-                  ) : (
-                    <MarkdownContent content={message.content} />
-                  )}
-                  {message.role === "assistant" && message.sources?.length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-2 border-t border-subtle pt-2">
-                      {message.sources.map((source, si) => (
-                        <span
-                          key={si}
-                          className="rounded-full bg-hover px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted"
-                          title={source.label}
-                        >
-                          {source.label || `p. ${source.page}`}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-
-            {loading && (
-              <div className="flex justify-start">
-                <div className="rounded-2xl bg-card border border-subtle px-4 py-3 text-sm text-muted shadow-card">
-                  <span className="inline-flex gap-1">
-                    <span className="animate-bounce">.</span>
-                    <span className="animate-bounce" style={{ animationDelay: "0.15s" }}>.</span>
-                    <span className="animate-bounce" style={{ animationDelay: "0.3s" }}>.</span>
-                  </span>
-                </div>
-              </div>
-            )}
+      <Card className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {showQuestions && (
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+            <QuestionList onSelect={ask} />
           </div>
-
-          <form className="mt-3 flex shrink-0 gap-2" onSubmit={(event) => {
-            event.preventDefault();
-            handleSend();
-          }}>
-            <input
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              aria-label="Ask a question"
-              enterKeyHint="send"
-              placeholder="Ask about music…"
-              className="flex-1 rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary placeholder:text-muted outline-none transition focus:border-accent"
-            />
-            <Button type="submit" aria-label="Send" className="px-3 sm:px-4" disabled={loading || !input.trim()}>
-              <Send size={18} />
-              <span className="hidden sm:inline">Send</span>
+        )}
+        <div ref={historyRef} role="log" aria-label="Conversation" hidden={showQuestions}
+          className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-5 sm:px-6">
+          {messages.map((message, index) => (
+            <div key={index} className="mx-auto max-w-3xl pt-5 sm:pt-6"
+              ref={index === messages.length - (loading ? 1 : 2) ? questionRef : null}>
+              <Message message={message} />
+            </div>
+          ))}
+          {loading && (
+            <p className="mx-auto flex max-w-3xl items-center gap-2 pt-5 text-sm text-muted">
+              <Loader2 size={16} className="motion-safe:animate-spin" aria-hidden /> Finding an answer…
+            </p>
+          )}
+        </div>
+        <form className="flex shrink-0 items-stretch gap-2 border-t border-subtle p-3 sm:p-4"
+          onSubmit={event => { event.preventDefault(); ask(input); }}>
+          {messages.length > 0 && (
+            <Button type="button" variant="secondary" className="px-2 sm:px-4" disabled={loading}
+              onClick={() => setBrowsing(!browsing)} aria-label={browsing ? "Back to chat" : "Questions"}>
+              {browsing ? <ArrowLeft size={18} /> : <BookOpen size={18} />}
+              <span className="hidden sm:inline">{browsing ? "Back to chat" : "Questions"}</span>
             </Button>
-          </form>
-        </CardContent>
+          )}
+          <input
+            value={input}
+            onChange={event => setInput(event.target.value)}
+            aria-label="Ask a question"
+            enterKeyHint="send"
+            maxLength={2000}
+            placeholder="Ask a question…"
+            className="min-w-0 flex-1 rounded-2xl border border-subtle bg-input px-3 py-3 text-sm text-primary placeholder:text-muted outline-none focus:border-accent sm:px-4"
+          />
+          <Button type="submit" aria-label="Send" className="px-3 sm:px-4" disabled={loading || !input.trim()}>
+            <Send size={18} />
+            <span className="hidden sm:inline">Send</span>
+          </Button>
+        </form>
       </Card>
-    </motion.div>
+    </div>
   );
 };
 

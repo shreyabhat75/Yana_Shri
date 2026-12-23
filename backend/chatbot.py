@@ -2,22 +2,15 @@ import os
 import sys
 import json
 import re
+import logging
 import urllib.request
-import urllib.error
+from functools import lru_cache
 
 os.environ.setdefault("TRANSFORMERS_NO_TF", "1")
 
 BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
-
-import numpy as np
-import faiss
-
-try:
-    from pypdf import PdfReader
-except ImportError:
-    from PyPDF2 import PdfReader
 
 from env import load_env
 
@@ -48,6 +41,10 @@ def clean_text(text):
 
 
 def load_pdf_pages(path):
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        from PyPDF2 import PdfReader
     reader = PdfReader(path)
     pages = []
     for index, page in enumerate(reader.pages):
@@ -102,6 +99,9 @@ def build_chunks_for_book(path, chunk_size=500, overlap=50):
 
 
 def build_index(chunks, model):
+    import faiss
+    import numpy as np
+
     if not chunks:
         raise ValueError("No chunks to index")
     texts = [chunk["text"] for chunk in chunks]
@@ -128,35 +128,74 @@ def load_default_chunks():
     return []
 
 
+_STOP_WORDS = set("""
+    about after also and any are can could did does explain for from give have how
+    into its like many more music musical carnatic please some tell that the their
+    these they this what when where which who why will with would you your
+    between difference differences different compare please play playing describe
+    show example examples write learn introduction name list parts
+""".split())
+
+
+def _terms(text):
+    return {term for term in re.findall(r"\w{3,}", text.lower()) if term not in _STOP_WORDS}
+
+
+@lru_cache(maxsize=512)
+def _page_tokens(text):
+    # Reuse tokenized textbook pages across requests, without retaining student input.
+    return re.findall(r"\w{3,}", text.lower())
+
+
 def retrieve_keywords(question, chunks, k=4):
-    if not chunks:
+    """Rank pages by coverage of the question, breaking ties by term frequency."""
+    words = _terms(question)
+    if not words or not chunks:
         return []
-    words = [w.lower() for w in re.findall(r"\w+", question) if len(w) > 2]
-    if not words:
-        return chunks[:k]
-
     scored = []
-    question_lower = question.lower()
-    for idx, chunk in enumerate(chunks):
-        text = chunk.get("text", "").lower()
-        score = 0
-        for w in words:
-            if w in text:
-                score += text.count(w) * 2
-        for musical_term in [
-            "swara", "raga", "tala", "violin", "shruti", "arohana",
-            "avarohana", "sarali", "varisai", "alankara", "geetham",
-            "varnam", "abhyasa", "gamaka", "mayamalavagowla", "purandara"
-        ]:
-            if musical_term in text and musical_term in question_lower:
-                score += 5
-        if score > 0:
-            scored.append((score, idx, chunk))
+    for chunk in chunks:
+        tokens = _page_tokens(chunk.get("text", ""))
+        matches = words.intersection(tokens)
+        if len(matches) > len(words) // 2:
+            score = (len(matches), sum(min(5, tokens.count(word)) for word in matches))
+            scored.append((score, chunk))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    return [chunk for _, chunk in scored[:k]]
 
-    scored.sort(key=lambda x: -x[0])
-    if scored:
-        return [item[2] for item in scored[:k]]
-    return chunks[:k]
+
+def relevant_passages(question, chunks, limit=5):
+    """Return short, complete sentences and only the pages they came from."""
+    words = _terms(question)
+    ranked = []
+    seen = set()
+    for chunk in chunks:
+        raw = re.sub(r"^CARNATIC MUSIC \d+ Notes [^.\n]*?(?=\d+\.\d+ )", "", chunk["text"])
+        for sentence in re.split(r"(?<=[.!?])\s+", raw):
+            sentence = re.sub(r"^(?:\d+\.)*\d+\s+", "", sentence.strip())
+            if not 35 <= len(sentence) <= 310 or sentence[-1] not in ".!?":
+                continue
+            if re.search(r"QUESTIONS|OBJECTIVES|EXERCISE|CARNATIC MUSIC|LEARNT|©|\?|\|", sentence):
+                continue
+            if re.match(r"(?:write|name|what|how|which|list|explain|describe|define|why)\b", sentence, re.I):
+                continue
+            score = len(words & _terms(sentence))
+            if score > len(words) // 2 and sentence.lower() not in seen:
+                seen.add(sentence.lower())
+                ranked.append((score, sentence, chunk))
+    ranked.sort(key=lambda item: item[0], reverse=True)
+    return [(sentence, chunk) for _, sentence, chunk in ranked[:limit]]
+
+
+def format_passages(passages):
+    if not passages:
+        return (
+            "I couldn't find a clear answer in the lesson book. "
+            "Try naming a specific raga, exercise or technique, or browse **Questions**."
+        )
+    lines = [sentence for sentence, _ in passages[:3]]
+    if len(lines) == 1:
+        return lines[0]
+    return lines[0] + "\n\n" + "\n".join("- " + line for line in lines[1:])
 
 
 def retrieve(question, model=None, index=None, chunks=None, k=4):
@@ -165,6 +204,7 @@ def retrieve(question, model=None, index=None, chunks=None, k=4):
         return []
     if model is not None and index is not None:
         try:
+            import numpy as np
             query_embedding = model.encode([question], normalize_embeddings=True)
             query_embedding = np.array(query_embedding, dtype=np.float32)
             search_k = min(k, len(chunks))
@@ -198,76 +238,43 @@ def clip_text(text, max_chars=8000):
 
 def build_prompt(question, context):
     return (
-        "You are Yana Shri's expert Carnatic Music & Violin AI Tutor. "
-        "Your mission is to provide authoritative, inspiring, and pedagogically clear guidance on Carnatic music, "
-        "swaras, swarasthanas, ragas, violin fingering, bowing techniques, gamakas, and practice exercises.\n\n"
-        "GUIDELINES:\n"
-        "1. Synthesize information from the provided book context where relevant, citing page/book references.\n"
-        "2. If the context does not fully cover the question, draw upon deep Carnatic musicological knowledge "
-        "to give a comprehensive, accurate, and insightful response.\n"
-        "3. FORMATTING (Use structured Markdown for maximum readability):\n"
-        "   - Start with a clear **Direct Answer** or Overview.\n"
-        "   - Use **bold** for key musical terms and concepts.\n"
-        "   - Use `code` formatting for swaras (e.g., `Sa`, `Ri1`, `Ga3`, `Ma1`, `Pa`, `Dha1`, `Ni3`).\n"
-        "   - Use bullet points (•) for key principles and numbered lists (1., 2., 3.) for violin technique or practice steps.\n"
-        "   - Provide violin fingering, string, and bow execution tips where applicable.\n"
-        "   - If textbook material is cited, include a **Sources** section citing the book and page.\n"
-        "   - Keep paragraphs concise (2-3 sentences max).\n\n"
-        f"TEXTBOOK CONTEXT:\n{context}\n\n"
-        f"STUDENT QUESTION:\n{question}\n\n"
-        "EXPERT TUTOR ANSWER (in Markdown):"
+        "You teach Carnatic violin in Yana Shri. Answer the exact question in plain language. "
+        "Start with a direct answer. Usually stay under 140 words. Use a blank line between "
+        "paragraphs, Markdown '-' bullets for facts or numbered steps for practice. "
+        "Bold key terms sparingly. Put a complete swara phrase in one inline code span. "
+        "Include a short playable example when useful. Avoid filler, generic headings, "
+        "HTML and fenced Markdown. The app displays references separately, so omit a sources section. "
+        "Use the excerpts where relevant. If uncertain, ask a focused follow-up.\n\n"
+        f"Lesson excerpts:\n{context}\n\nStudent question:\n{question}"
     )
 
 
-def generate_gemini_answer(question, context, api_key, model_name="gemini-2.5-flash"):
+def generate_gemini_answer(question, context, api_key, model_name=None):
+    """Make one short request. The caller already has a local answer if it fails."""
     if not api_key:
         return None
-
-    prompt = build_prompt(question, clip_text(context))
-
-    models_to_try = list(dict.fromkeys([model_name, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "gemini-pro"]))
-    for model in models_to_try:
-        url = (
-            "https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{model}:generateContent?key={api_key}"
-        )
-        body = {
-            "contents": [
-                {
-                    "role": "user",
-                    "parts": [{"text": prompt}],
-                }
-            ],
-            "generationConfig": {
-                "temperature": 0.2,
-                "maxOutputTokens": 1024,
-                "topP": 0.9,
-                "topK": 40,
-            },
-        }
-
-        data = json.dumps(body).encode("utf-8")
-        request = urllib.request.Request(
-            url, data=data, headers={"Content-Type": "application/json"}
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=10) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-                candidates = payload.get("candidates") or []
-                if candidates:
-                    parts = candidates[0].get("content", {}).get("parts", [])
-                    if parts:
-                        text = parts[0].get("text")
-                        if text:
-                            return text
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")
-            print(f"[gemini] HTTP {exc.code} on {model}: {detail[:200]}")
-            continue
-        except Exception as exc:
-            print(f"[gemini] error on {model}: {exc}")
-            continue
-
+    model = model_name or os.getenv("GEMINI_MODEL") or "gemini-3.1-flash-lite"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    body = {
+        "contents": [{"role": "user", "parts": [{"text": build_prompt(question, clip_text(context, 3200))}]}],
+        "generationConfig": {"maxOutputTokens": 640},
+    }
+    request = urllib.request.Request(
+        url, data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            payload = json.load(response)
+        for candidate in payload.get("candidates") or []:
+            if candidate.get("finishReason") not in (None, "STOP"):
+                continue
+            parts = candidate.get("content", {}).get("parts", [])
+            answer = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+            if answer:
+                return answer
+    except (OSError, ValueError, AttributeError, TypeError) as exc:
+        logging.getLogger(__name__).warning("Tutor request failed (%s)", type(exc).__name__)
     return None
 
 
@@ -291,6 +298,8 @@ def cache_paths():
 
 
 def build_or_load_index(pdf_paths, model, force_rebuild=False):
+    import faiss
+
     index_path, chunks_path, books_path = cache_paths()
 
     if (

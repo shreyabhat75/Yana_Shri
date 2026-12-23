@@ -41,21 +41,38 @@ order:
 1. `data/carnatic_book1.pdf` (primary)
 2. `data/violin_book.pdf` (legacy, optional)
 
-The chatbot (`/chat`) returns source citations like
-`"Carnatic Book1, p. 42"` with every answer. The frontend renders them as
-pills under each reply.
+The web chatbot and `POST /chat` share the instant answers in
+`frontend/src/chatFaqs.json`. Add a question, aliases, topic, Markdown answer
+and any sources there. The browser answers complete matches locally. Include
+this file alongside the backend when packaging the API outside Docker.
 
-## Gemini API key
+For other questions, the API searches `data/chatbot_chunks.json` and shows
+relevant excerpts with page numbers. It caches up to 150 successful answers
+per worker. Rebuilding the book data clears that worker's cache.
 
-Put your key in `.env` (the loader checks both `Voilin/.env` and
-`Voilin/project/.env`):
+### Optional Gemini answers
 
-```
+Set these variables in the project or backend `.env` file to let Gemini
+compose short answers from lesson excerpts.
+
+```dotenv
 GEMINI_API_KEY=your_key_here
+GEMINI_MODEL=gemini-3.1-flash-lite
 ```
 
-The chatbot will use Gemini 1.5 Flash to ground its answers in retrieved
-chunks. Without a key it falls back to returning the raw retrieved chunks.
+The API makes one model request with a five-second socket timeout. A missing
+key or a failed request leaves the local lesson search available.
+
+### Website connection
+
+Set `VITE_API_URL` to the public HTTPS backend URL when building a hosted
+frontend. Vercel deployments default to `https://yanashri-backend.onrender.com`.
+Leave it empty for the Docker Nginx proxy. For local development, run
+`python backend/api.py` and use `http://127.0.0.1:5000`.
+
+Hosted builds preload `GET /api/health`. The header shows **Connecting**
+until the API confirms readiness. After two failed attempts, **Offline**
+lets you retry immediately. The site also retries automatically.
 
 ## Installation
 

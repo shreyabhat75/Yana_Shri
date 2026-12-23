@@ -72,8 +72,10 @@ def test_upload_rejects_fake_extension(client):
     assert "error" in data
 
 
-def test_rate_limiter_logic():
+def test_rate_limiter_logic(monkeypatch):
     """Test the sliding-window rate limiter directly."""
+    # CI sets FLASK_ENV=testing, which otherwise bypasses the limiter under test.
+    monkeypatch.setenv("FLASK_ENV", "development")
     limiter = RateLimiter()
     limiter.enabled = True
 

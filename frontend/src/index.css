@@ -208,7 +208,7 @@ button > svg, a > svg { flex-shrink: 0; }
     height: calc(var(--visible-height, 100dvh) - 6.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     min-height: 10rem;
   }
-  .chat-page.short-chat > section, .chat-page.short-chat .chat-status { display: none; }
+  .chat-page.short-chat > section { display: none; }
   .app-main:has(.chat-page) { padding-bottom: calc(.5rem + env(safe-area-inset-bottom)); }
 }
 @media (min-width: 640px) and (max-width: 1023px) {

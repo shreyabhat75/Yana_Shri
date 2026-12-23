@@ -219,7 +219,7 @@ const RagaMode = () => {
           setSelected(first);
         }
       } catch (error) {
-        notify("Backend offline");
+        notify("Couldn’t load ragas. Please try again.");
       }
     };
     load();

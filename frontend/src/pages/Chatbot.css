@@ -1,0 +1,56 @@
+@media (min-width: 1024px) {
+  .chat-page {
+    height: calc(var(--visible-height, 100dvh) - 9rem);
+    min-height: 25rem;
+  }
+}
+
+.chat-answer {
+  font-size: 1rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.chat-answer > * + * { margin-top: .85rem; }
+.chat-answer :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1.1rem;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.chat-answer :is(ul, ol) { padding-left: 1.45rem; }
+.chat-answer ul { list-style: disc; }
+.chat-answer ol { list-style: decimal; }
+.chat-answer li { padding-left: .25rem; }
+.chat-answer li + li, .chat-answer li > :is(ul, ol, p) + * { margin-top: .45rem; }
+.chat-answer li::marker { color: var(--accent-text); font-weight: 600; }
+.chat-answer strong { font-weight: 650; }
+.chat-answer a { color: var(--accent-text); text-decoration: underline; }
+.chat-answer blockquote {
+  padding: .6rem 1rem;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-light);
+}
+.chat-answer pre { overflow-x: auto; }
+.chat-answer code {
+  padding: .14rem .35rem;
+  border-radius: .35rem;
+  background: var(--accent-light);
+  color: var(--accent-text);
+  font-size: .9em;
+  font-weight: 600;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 1.45;
+}
+.chat-answer table { width: 100%; text-align: left; font-size: .94em; }
+.chat-answer th { background: var(--accent-light); font-weight: 600; }
+.chat-answer :is(th, td) { padding: .6rem .85rem; vertical-align: top; }
+.chat-answer td { border-top: 1px solid var(--border); }
+.chat-answer td:first-child { min-width: 5rem; }
+.chat-answer td code { white-space: nowrap; }
+
+@media (max-width: 639px) {
+  .chat-answer { font-size: .95rem; }
+  .chat-answer :is(th, td) { padding: .5rem; }
+  .chat-answer td:first-child { min-width: 4rem; }
+}

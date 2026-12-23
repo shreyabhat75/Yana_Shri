@@ -35,6 +35,7 @@ RUN pip install --no-cache-dir -r /app/backend/requirements.txt
 
 # Copy backend application code and reference data assets
 COPY backend /app/backend
+COPY frontend/src/chatFaqs.json /app/frontend/src/chatFaqs.json
 COPY data /app/data
 
 # Ensure runtime directories exist with proper write permissions

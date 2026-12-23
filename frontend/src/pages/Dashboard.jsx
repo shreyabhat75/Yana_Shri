@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { ConnectionContext } from "../hooks/useConnection";
+import { cachedProgressResponse } from "../services/progressCache";
 import { motion } from "framer-motion";
 import { BookOpen, Award, ChevronRight } from "lucide-react";
 import { Button } from "../components/ui/button.jsx";
@@ -12,14 +14,17 @@ import { useNavigate } from "react-router-dom";
 const Dashboard = () => {
   const [sessions, setSessions] = useState([]);
   const [adaptive, setAdaptive] = useState(null);
+  const status = useContext(ConnectionContext);
   const [loading, setLoading] = useState(false);
+  const [sessionError, setSessionError] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [progress, setProgress] = useState(null);
+  const [progress, setProgress] = useState(cachedProgressResponse);
   const { notify } = useToast();
   const navigate = useNavigate();
 
   const loadSessions = async () => {
     setLoading(true);
+    setSessionError(false);
     try {
       const data = await fetchSessions();
       const next = data || [];
@@ -29,7 +34,7 @@ const Dashboard = () => {
         setAdaptive(latest.adaptive || null);
       }
     } catch (error) {
-      notify("Backend offline");
+      setSessionError(true);
     } finally {
       setLoading(false);
     }
@@ -45,9 +50,10 @@ const Dashboard = () => {
   };
 
   useEffect(() => {
+    if (status !== "connected") return;
     loadSessions();
     loadProgress();
-  }, []);
+  }, [status]);
 
   const handleStartSession = async () => {
     setStarting(true);
@@ -255,7 +261,10 @@ const Dashboard = () => {
             <h3 className="text-lg font-semibold">Practice Log</h3>
             <div className="space-y-3 text-sm text-secondary">
               {sessions.length === 0 ? (
-                <p>No sessions recorded yet.</p>
+                <p>{loading || status === "connecting" ? "Loading practice log…"
+                  : status === "offline" ? "Your practice log will load when you reconnect."
+                  : sessionError ? "Couldn’t load your practice log. Tap Refresh to try again."
+                  : "No sessions recorded yet."}</p>
               ) : (
                 sessions
                   .slice()

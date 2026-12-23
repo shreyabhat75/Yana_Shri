@@ -8,25 +8,9 @@ import {
   cachedProgressResponse,
 } from "./progressCache";
 
-const getApiBase = () => {
-  const envUrl = import.meta.env.VITE_API_URL;
-  if (envUrl && typeof envUrl === "string" && envUrl.trim() !== "") {
-    return envUrl.trim().replace(/\/+$/, "");
-  }
-  // When testing on mobile devices via local Wi-Fi IP (e.g. http://192.168.x.x:5173)
-  if (typeof window !== "undefined" && window.location?.hostname) {
-    const host = window.location.hostname;
-    if (host !== "localhost" && host !== "127.0.0.1") {
-      const isLanIp = /^(?:192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host);
-      if (isLanIp) {
-        return `${window.location.protocol}//${host}:5000`;
-      }
-    }
-  }
-  return "http://127.0.0.1:5000";
-};
+import { resolveApiBase } from "./apiBase";
 
-const API_BASE = getApiBase();
+export const API_BASE = resolveApiBase(import.meta.env.VITE_API_URL, window.location.hostname);
 
 const api = axios.create({
   baseURL: API_BASE,
@@ -412,12 +396,8 @@ export const logout = () => {
   localStorage.removeItem("user");
 };
 
-export const askChatbot = async (message) => {
-  console.log("POST /chat", message);
-  const response = await api.post("/chat", { message }, {
-    headers: { "Content-Type": "application/json" },
-    timeout: 60000,
-  });
+export const askChatbot = async (message, signal) => {
+  const response = await api.post("/chat", { message }, { signal, timeout: 12000 });
   return response.data;
 };
 
@@ -435,19 +415,9 @@ export const getReferenceToneUrl = (swara, sa = 220) => {
   return `${API_BASE}/reference-tone?swara=${encodeURIComponent(swara)}&sa=${sa}`;
 };
 
-export const checkHealth = async () => {
-  try {
-    const response = await api.get("/api/health");
-    return response.data;
-  } catch (err) {
-    try {
-      const response = await api.get("/status");
-      return response.data;
-    } catch (_) {
-      const response = await api.get("/health");
-      return response.data;
-    }
-  }
+export const checkHealth = async (signal) => {
+  const { data } = await api.get("/api/health", { signal, timeout: 8000 });
+  return data?.ok === true || ["healthy", "ok", "running"].includes(data?.status);
 };
 
 export const uploadLesson = async (file, payload) => {

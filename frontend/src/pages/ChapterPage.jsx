@@ -16,6 +16,7 @@ import { Button } from "../components/ui/button.jsx";
 import { Badge } from "../components/ui/badge.jsx";
 import { Card, CardContent } from "../components/ui/card.jsx";
 import {
+  API_BASE,
   completePractice,
   completeVideo,
   getCourse,
@@ -119,8 +120,6 @@ const ChapterPage = () => {
       : fallbackUrl || rawVideoUrl;
 
   const subVideos = chapter?.sub_videos || [];
-  const rawApiBase = import.meta.env.VITE_API_URL !== undefined ? import.meta.env.VITE_API_URL : "http://127.0.0.1:5000";
-  const API_BASE = rawApiBase ? rawApiBase.replace(/\/+$/, "") : "";
   const fullVideoSrc = videoUrl
     ? (videoUrl.startsWith("http://") || videoUrl.startsWith("https://")
         ? videoUrl

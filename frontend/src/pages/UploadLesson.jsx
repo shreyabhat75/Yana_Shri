@@ -22,7 +22,7 @@ const UploadLesson = () => {
       const data = await fetchLessons();
       setLessons(data || []);
     } catch (error) {
-      notify("Backend offline");
+      notify("Couldn’t load lessons. Please try again.");
     }
   };
 

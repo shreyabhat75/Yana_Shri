@@ -7,6 +7,7 @@ import re
 import threading
 import zipfile
 from datetime import datetime, timedelta, timezone
+from collections import OrderedDict
 from functools import wraps
 from flask import Flask, jsonify, request, Response, send_from_directory, redirect
 from flask_cors import CORS
@@ -33,6 +34,8 @@ from env import load_env
 
 load_env()
 
+import chatbot
+from chat_faqs import find_faq
 from audio_processing import (
     extract_audio,
     load_audio,
@@ -198,16 +201,8 @@ def request_entity_too_large(error):
 
 init_db()
 
-chat_state = {
-    "model": None,
-    "index": None,
-    "chunks": None,
-    "ask": None,
-    "fallback_chunks": None,
-    "building": False,
-    "ready": False,
-    "error": None,
-}
+chat_state = {"chunks": [], "building": False, "ready": False, "error": None}
+_CHAT_CACHE = OrderedDict()
 chat_lock = threading.Lock()
 lesson_registry = {}
 
@@ -349,132 +344,48 @@ def _extract_audio_or_record(duration=2.0):
         )
 
 
-def ensure_chat_state():
-    if chat_state["ready"]:
-        return
-
-    from chatbot import load_default_chunks, retrieve, generate_gemini_answer, summarize_sources
-
-    chunks = load_default_chunks()
-    if chunks:
-        with chat_lock:
-            chat_state["chunks"] = chunks
-            chat_state["fallback_chunks"] = chunks
-            chat_state["ask"] = retrieve
-            chat_state["generate"] = generate_gemini_answer
-            chat_state["summarize"] = summarize_sources
-            chat_state["ready"] = True
-            chat_state["building"] = False
-        return
-
-    if not chat_state["building"]:
-        start_chat_build(force_rebuild=False)
-
-
-def load_fallback_chunks():
-    from chatbot import load_default_chunks
-    chunks = load_default_chunks()
-    if chunks:
-        return chunks
-
-    try:
-        from chatbot import build_chunks_for_book
-
-        for path in RAG_BOOKS:
-            if os.path.isfile(path):
-                return build_chunks_for_book(path)
-    except Exception:
-        return []
-
-    return []
-
-
 def start_chat_build(force_rebuild=False):
+    # Gunicorn workers load the small packaged text file on their first custom query.
+    # Only extracting the original PDFs needs a background thread.
+    with chat_lock:
+        if chat_state["building"] or (chat_state["ready"] and not force_rebuild):
+            return
+        if not force_rebuild:
+            chunks = chatbot.load_default_chunks()
+            if chunks:
+                chat_state.update(chunks=chunks, ready=True, error=None)
+                return
+        chat_state.update(building=True, error=None)
+
     def build():
-        with chat_lock:
-            chat_state["building"] = True
-            chat_state["error"] = None
-
         try:
-            from chatbot import (
-                load_default_chunks,
-                retrieve,
-                generate_gemini_answer,
-                summarize_sources,
-            )
-
-            chunks = load_default_chunks()
+            chunks = [
+                chunk for path in RAG_BOOKS if os.path.isfile(path)
+                for chunk in chatbot.build_chunks_for_book(path)
+            ]
             if not chunks:
-                from chatbot import build_or_load_index
-                pdf_paths = RAG_BOOKS or [os.path.join(DATA_DIR, "carnatic_book1.pdf")]
-                index, chunks = build_or_load_index(pdf_paths, None, force_rebuild)
-            else:
-                index = None
-
+                raise ValueError("No readable lesson books found")
             with chat_lock:
-                chat_state["model"] = None
-                chat_state["index"] = index
-                chat_state["chunks"] = chunks
-                chat_state["ask"] = retrieve
-                chat_state["generate"] = generate_gemini_answer
-                chat_state["summarize"] = summarize_sources
-                chat_state["ready"] = True
+                chat_state.update(chunks=chunks, ready=True)
+                _CHAT_CACHE.clear()
         except Exception as exc:
             with chat_lock:
                 chat_state["error"] = str(exc)
-                chat_state["ready"] = False
-                chat_state["fallback_chunks"] = load_fallback_chunks()
         finally:
             with chat_lock:
                 chat_state["building"] = False
 
-    thread = threading.Thread(target=build, daemon=True)
-    thread.start()
-
-
-def fallback_answer(question, chunks, k=3):
-    if not chunks:
-        return (
-            "### Carnatic Music & Violin\n"
-            "Carnatic music is governed by **Shruti** (pitch), **Swara** (notes), **Raga** (melodic framework), "
-            "and **Tala** (rhythm). On the Carnatic violin, posture and bow hold form the foundation of pure intonation.\n\n"
-            "- **Swaras**: `Sa`, `Ri`, `Ga`, `Ma`, `Pa`, `Dha`, `Ni`\n"
-            "- **Foundation Raga**: Mayamalavagowla (15th Melakarta)\n"
-            "- **Beginner Exercises**: Sarali Varisai, Janta Varisai, Dhatu Varisai, Alankaras\n"
-            "- Please ask any question about swarasthanas, ragas, or violin technique!"
-        )
-
-    if isinstance(chunks[0], dict):
-        text_chunks = [chunk.get("text", "") for chunk in chunks]
-    else:
-        text_chunks = list(chunks)
-
-    words = [w.lower() for w in question.split() if w.strip()]
-    if not words:
-        return text_chunks[0]
-
-    scored = []
-    for index, text in enumerate(text_chunks):
-        lower = text.lower()
-        score = sum(1 for w in words if w in lower)
-        if score > 0:
-            scored.append((score, index, text))
-
-    if not scored:
-        return text_chunks[0]
-
-    scored.sort(key=lambda item: item[0], reverse=True)
-    return "\n\n".join([item[2] for item in scored[:k]])
+    threading.Thread(target=build, daemon=True).start()
 
 
 def sanitize_text(text):
-    if not text:
-        return ""
-
+    """Remove control characters without flattening Markdown paragraphs and lists."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = re.sub(r"\x1b\[[0-9;]*[ -/]*[@-~]", "", text)
-    text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", text)
-    text = re.sub(r"\s+", " ", text).strip()
-    return text
+    text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", text).strip()
+    text = re.sub(r"\A```markdown\s*\n(.*)\n```\Z", r"\1", text, flags=re.S | re.I)
+    text = re.sub(r"^([ \t]*)•[ \t]*", r"\1- ", text, flags=re.M)
+    return re.sub(r"\n{3,}", "\n\n", text)
 
 
 def read_json(path, default):
@@ -1001,186 +912,68 @@ def get_latest_calibration():
     return jsonify(latest_calibration())
 
 
-_CHAT_CACHE = {}
-
-
-def format_knowledge_response(question, text_chunks, sources=None):
-    """Formats retrieved Carnatic textbook context into clear, readable Markdown."""
-    if not text_chunks:
-        return "I could not find information about that in the available materials."
-
-    combined = " ".join(text_chunks)
-    sentences = re.split(r"(?<=[.!?])\s+", combined)
-    cleaned = [
-        s.strip() for s in sentences
-        if len(s.strip()) > 20 and not any(skip in s.lower() for skip in ["contents", "copyright", "isbn", "page "])
-    ]
-    if not cleaned:
-        cleaned = [s.strip() for s in sentences if len(s.strip()) > 15]
-    if not cleaned:
-        return "I could not find information about that in the available materials."
-
-    question_words = set(w.lower() for w in question.split() if len(w) > 2)
-    scored = []
-    for s in cleaned:
-        lower = s.lower()
-        score = sum(2 for w in question_words if w in lower)
-        for term in ["swara", "raga", "tala", "violin", "shruti", "arohana", "avarohana", "sa", "ri", "ga", "ma", "pa", "dha", "ni"]:
-            if term in lower:
-                score += 1
-        scored.append((score, len(s), s))
-    scored.sort(key=lambda x: (-x[0], -x[1]))
-
-    selected = [s for _, _, s in scored[:5]] if scored else cleaned[:4]
-
-    def highlight_terms(text):
-        for sw in ["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni", "Sa'"]:
-            text = re.sub(rf"\b{sw}\b", f"`{sw}`", text)
-        return text
-
-    overview = highlight_terms(selected[0])
-    points = [f"- {highlight_terms(s)}" for s in selected[1:]]
-
-    sections = [
-        "### Overview",
-        overview,
-        "",
-        "### Key Principles & Theory",
-        "\n".join(points) if points else "- Focus on clean intonation, smooth bow changes, and precise swarasthana placement.",
-    ]
-
-    if sources:
-        citations = []
-        for src in sources[:3]:
-            label = src.get("label") or f"Carnatic Reference (p. {src.get('page', 1)})"
-            citations.append(f"`{label}`")
-        sections.extend(["", f"> **Reference Sources:** {' · '.join(citations)}"])
-
-    return "\n".join(sections)
-
-
-def extract_relevant_sentences(question, text_chunks, max_sentences=6):
-    combined = " ".join(text_chunks)
-    sentences = re.split(r"(?<=[.!?])\s+", combined)
-    sentences = [s.strip() for s in sentences if len(s.strip()) > 20]
-    if not sentences:
-        return "\n".join(text_chunks[:2])
-    question_words = set(w.lower() for w in question.split() if len(w) > 2)
-    scored = []
-    for s in sentences:
-        lower = s.lower()
-        overlap = sum(1 for w in question_words if w in lower)
-        scored.append((overlap, len(s), s))
-    scored.sort(key=lambda x: (-x[0], -x[1]))
-    selected = [s for _, _, s in scored[:max_sentences]]
-    return "\n\n".join(selected) if selected else sentences[0]
-
-
 @app.route("/chat", methods=["POST", "OPTIONS"])
 @limiter.limit(limit=60, window_seconds=60)
 def chat():
     if request.method == "OPTIONS":
         return jsonify({"status": "ok"})
 
-    payload = request.get_json(silent=True) or {}
-    question = (payload.get("message") or payload.get("question") or "").strip()
-    if not question:
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
         return jsonify({"error": "Question is required"}), 400
+    question = payload.get("message") or payload.get("question")
+    if not isinstance(question, str) or not question.strip():
+        return jsonify({"error": "Question is required"}), 400
+    question = question.strip()
+    if len(question) > 2000:
+        return jsonify({"error": "Please use 2,000 characters or fewer."}), 400
 
-    cache_key = question.lower()
-    if cache_key in _CHAT_CACHE:
-        return jsonify(_CHAT_CACHE[cache_key])
+    faq = find_faq(question)
+    if faq:
+        return jsonify(response=faq["answer"], sources=faq["sources"], kind="faq",
+                       used_gemini=False, context_preview=None, no_context=False)
 
-    ensure_chat_state()
-    sources = []
-    context_preview = None
-    used_gemini = False
-    no_context = False
-    try:
-        if chat_state["ask"]:
-            retrieved = chat_state["ask"](
-                question,
-                chat_state["model"],
-                chat_state["index"],
-                chat_state["chunks"],
-                k=4,
-            )
-            text_chunks = [chunk.get("text", "") if isinstance(chunk, dict) else chunk for chunk in retrieved]
-            context = "\n\n".join(text_chunks)
-            context_preview = extract_relevant_sentences(question, text_chunks)
-            summarize = chat_state.get("summarize")
-            if summarize:
-                sources = summarize(retrieved)
-            api_key = os.getenv("GEMINI_API_KEY", "").strip()
-            response = None
-            if api_key:
-                try:
-                    response = chat_state.get("generate")(question, context, api_key)
-                    if response:
-                        used_gemini = True
-                except Exception:
-                    response = None
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    cache_key = (" ".join(question.casefold().split()), bool(api_key))
+    with chat_lock:
+        cached = _CHAT_CACHE.get(cache_key)
+        if cached:
+            _CHAT_CACHE.move_to_end(cache_key)
+            return jsonify(cached)
 
-            if not response:
-                if text_chunks:
-                    response = format_knowledge_response(question, text_chunks, sources)
-                else:
-                    no_context = True
-                    response = "I could not find information about that in the available materials."
-        else:
-            fallback = fallback_answer(question, chat_state.get("fallback_chunks") or [])
-            api_key = os.getenv("GEMINI_API_KEY", "").strip()
-            response = None
-            if api_key:
-                try:
-                    from chatbot import generate_gemini_answer
-                    response = generate_gemini_answer(question, fallback or "", api_key)
-                    if response:
-                        used_gemini = True
-                except Exception:
-                    response = None
-            if not response:
-                response = fallback if fallback else (
-                    "### Carnatic Music & Violin\n"
-                    "Carnatic music is governed by **Shruti** (pitch), **Swara** (notes), **Raga** (melodic framework), "
-                    "and **Tala** (rhythm). On the Carnatic violin, posture and bow hold form the foundation of pure intonation.\n\n"
-                    "- **Swaras**: `Sa`, `Ri`, `Ga`, `Ma`, `Pa`, `Dha`, `Ni`\n"
-                    "- **Foundation Raga**: Mayamalavagowla (15th Melakarta)\n"
-                    "- Please ask any question about swarasthanas, ragas, or violin technique!"
-                )
-    except Exception as exc:
-        print(f"/chat error: {exc}")
-        api_key = os.getenv("GEMINI_API_KEY", "").strip()
-        response = None
-        if api_key:
-            try:
-                from chatbot import generate_gemini_answer
-                response = generate_gemini_answer(question, "", api_key)
-                if response:
-                    used_gemini = True
-            except Exception:
-                response = None
-        if not response:
-            fallback = fallback_answer(question, chat_state.get("fallback_chunks") or [])
-            response = fallback if fallback else "I am here to guide your Carnatic violin journey. Please ask any question about swaras, ragas, or technique."
+    if not chat_state["ready"] and not chat_state["error"]:
+        start_chat_build()
+    chunks = chat_state["chunks"]
+    retrieved = chatbot.retrieve(question, chunks=chunks, k=3)
+    passages = chatbot.relevant_passages(question, retrieved, limit=3)
+    preview = "\n\n".join(line for line, _ in passages)
+    context = preview or "\n\n".join(chunk["text"][:1000] for chunk in retrieved)
+    generated = chatbot.generate_gemini_answer(question, context, api_key) if api_key else None
 
-
-    result_payload = {
-        "response": sanitize_text(response),
-        "context_preview": sanitize_text(context_preview) if context_preview else None,
-        "sources": sources,
-        "used_gemini": used_gemini,
-        "no_context": no_context,
+    # For a local answer cite only the pages from which we actually display text.
+    cited = [chunk for _, chunk in passages] if passages else retrieved if generated else []
+    result = {
+        "response": sanitize_text(generated or chatbot.format_passages(passages)),
+        "context_preview": preview or None,
+        "sources": chatbot.summarize_sources(cited),
+        "used_gemini": bool(generated),
+        "no_context": not cited,
+        "kind": "generated" if generated else "book" if passages else "unknown",
     }
-    if len(_CHAT_CACHE) < 150:
-        _CHAT_CACHE[cache_key] = result_payload
 
-    return jsonify(result_payload)
+    # Never retain a temporary failure, a partial index or an unanswered question.
+    if generated or (not api_key and passages):
+        with chat_lock:
+            if chunks and chunks is chat_state["chunks"]:
+                _CHAT_CACHE[cache_key] = result
+                if len(_CHAT_CACHE) > 150:
+                    _CHAT_CACHE.popitem(last=False)
+    return jsonify(result)
 
 
 @app.route("/chat/status", methods=["GET"])
 def chat_status():
-    status = "ready" if chat_state["ready"] else "building" if chat_state["building"] else "idle"
+    status = "building" if chat_state["building"] else "ready" if chat_state["ready"] else "idle"
     if chat_state["error"]:
         status = "error"
 
@@ -1192,10 +985,6 @@ def chat_status():
 
 @app.route("/chat/rebuild", methods=["POST"])
 def chat_rebuild():
-    if chat_state["building"]:
-        return jsonify({"status": "building"})
-
-    chat_state["ready"] = False
     start_chat_build(force_rebuild=True)
     return jsonify({"status": "building"})
 

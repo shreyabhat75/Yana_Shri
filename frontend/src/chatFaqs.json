@@ -1,0 +1,940 @@
+{
+  "spelling": {
+    "raag": "raga",
+    "raaga": "raga",
+    "ragam": "raga",
+    "raagam": "raga",
+    "taal": "tala",
+    "taala": "tala",
+    "thala": "tala",
+    "thalam": "tala",
+    "talam": "tala",
+    "taalam": "tala",
+    "svara": "swara",
+    "svaras": "swaras",
+    "swarasthanam": "swarasthana",
+    "swarasthanams": "swarasthanas",
+    "svarasthanas": "swarasthanas",
+    "krithi": "kriti",
+    "shruthi": "shruti",
+    "sruti": "shruti",
+    "sruthi": "shruti",
+    "gamakam": "gamaka",
+    "gamakas": "gamaka",
+    "aarohana": "arohana",
+    "arohanam": "arohana",
+    "aarohanam": "arohana",
+    "avarohanam": "avarohana",
+    "avaroham": "avarohana",
+    "sarale": "sarali",
+    "sarala": "sarali",
+    "varisais": "varisai",
+    "varisa": "varisai",
+    "melakartha": "melakarta",
+    "melakartas": "melakarta",
+    "mayamalavagoula": "mayamalavagowla",
+    "mayamalavagaula": "mayamalavagowla",
+    "sankarabharanam": "shankarabharanam",
+    "hamsadhvani": "hamsadhwani",
+    "jantai": "janta",
+    "janti": "janta",
+    "aadi": "adi",
+    "practise": "practice",
+    "analyse": "analyze",
+    "voilin": "violin"
+  },
+  "faqs": [
+    {
+      "topic": "Basics",
+      "featured": true,
+      "question": "What are the 12 swarasthanas in Carnatic music?",
+      "aliases": [
+        "12 swarasthanas",
+        "twelve swarasthanas",
+        "swarasthanas",
+        "swarasthana",
+        "12 swaras",
+        "12 notes",
+        "12 swarasthanas in carnatic music",
+        "what are swarasthanas",
+        "list the 12 swarasthanas",
+        "12 swarasthanas of carnatic music",
+        "swara and swarasthana",
+        "difference between swara and swarasthana"
+      ],
+      "answer": "A **swarasthana** is a pitch position. The seven swara names cover twelve distinct positions within an octave.\n\n| Group | Positions |\n| --- | --- |\n| Fixed | `Sa` · `Pa` |\n| Ri and Ga | `Ri1` · `Ri2/Ga1` · `Ri3/Ga2` · `Ga3` |\n| Ma | `Ma1` · `Ma2` |\n| Dha and Ni | `Dha1` · `Dha2/Ni1` · `Dha3/Ni2` · `Ni3` |\n\nA slash marks two names for the same position. Which name you use depends on the raga.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 24,
+          "label": "Carnatic Book1, p. 24"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 28,
+          "label": "Carnatic Book1, p. 28"
+        }
+      ]
+    },
+    {
+      "topic": "Basics",
+      "featured": true,
+      "question": "What’s the difference between raga and tala?",
+      "aliases": [
+        "raga vs tala",
+        "raga and tala",
+        "raga tala difference",
+        "differentiate between raga and tala",
+        "difference between raga and tala",
+        "how are raga and tala different",
+        "how is raga different from tala",
+        "raga vs talam"
+      ],
+      "answer": "**Raga shapes the melody. Tala organizes time.**\n\n- A **raga** guides which notes you play, how you approach them and which phrases give the melody its character.\n- A **tala** is a repeating cycle of beats that holds the rhythm together.\n\n**Try it**\n\nTap a steady beat while playing `Sa Ri Ga Pa`. Keep tapping and reverse the notes. You changed the melody while keeping the same pulse.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 29,
+          "label": "Carnatic Book1, p. 29"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 31,
+          "label": "Carnatic Book1, p. 31"
+        }
+      ]
+    },
+    {
+      "topic": "Practice",
+      "featured": true,
+      "question": "How do I practice Sarali Varisai on violin?",
+      "aliases": [
+        "sarali varisai",
+        "sarali varisai on violin",
+        "sarali varisai exercises",
+        "practice sarali varisai",
+        "play sarali varisai",
+        "play sarali varisai on violin",
+        "learn sarali varisai",
+        "first sarali varisai",
+        "practice sarali varisai on the violin",
+        "what is sarali varisai"
+      ],
+      "answer": "**Sarali Varisai** builds accuracy with short, ordered swara patterns. Start with the first exercise in Mayamalavagowla.\n\n1. Set your Sa and tap a slow, even beat.\n2. Play `Sa Ri1 Ga3 Ma1 Pa Dha1 Ni3 Sa′` with one note per beat.\n3. Descend through the same notes in reverse, starting on upper `Sa′`.\n4. Repeat at two notes per beat only when the pitch and bow changes feel steady.\n\n**Listen for** a clean change of pitch without a pause between strokes.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 47,
+          "label": "Carnatic Book1, p. 47"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 48,
+          "label": "Carnatic Book1, p. 48"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 49,
+          "label": "Carnatic Book1, p. 49"
+        }
+      ]
+    },
+    {
+      "topic": "Lessons",
+      "featured": true,
+      "question": "What is the structure of a krithi?",
+      "aliases": [
+        "kriti",
+        "structure of kriti",
+        "kriti structure",
+        "parts of a kriti",
+        "sections of a kriti",
+        "kriti in carnatic music",
+        "structure of a kriti",
+        "what are the parts of a kriti"
+      ],
+      "answer": "A **kriti** typically has three sections.\n\n1. **Pallavi** introduces the central line and melody.\n2. **Anupallavi** develops the opening idea, often moving higher.\n3. **Charanam** expands the theme in a longer section. Some kritis have several charanams.\n\nWhile listening, notice when the opening line returns. It helps you hear the boundaries between sections.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 65,
+          "label": "Carnatic Book1, p. 65"
+        }
+      ]
+    },
+    {
+      "topic": "Practice",
+      "featured": true,
+      "question": "How do I hold a violin bow correctly?",
+      "aliases": [
+        "how to hold a violin bow correctly",
+        "hold violin bow",
+        "hold the violin bow",
+        "hold a violin bow",
+        "hold my violin bow",
+        "hold the bow",
+        "hold the bow correctly",
+        "hold a bow",
+        "violin bow hold",
+        "bow grip",
+        "correct violin bow grip",
+        "hold a violin bow properly",
+        "correct bow hold",
+        "bow hold",
+        "holding the violin bow"
+      ],
+      "answer": "Aim for a **balanced, flexible grip** so your fingers can follow each bow change.\n\n1. Support the bow with your left hand near the middle.\n2. Place a gently bent right thumb near the frog, the block at the handle end.\n3. Let your middle and ring fingers curve over the stick. Rest the index finger lightly and keep the little finger curved.\n4. Play four short strokes on an open string. Check that your thumb stays flexible when you change direction.",
+      "sources": [
+        {
+          "label": "Strings Magazine · Bow hold",
+          "url": "https://stringsmagazine.com/improve-your-violin-or-viola-bow-hold-in-3-easy-steps/"
+        }
+      ]
+    },
+    {
+      "topic": "Ragas",
+      "featured": true,
+      "question": "How does the 72 Melakarta raga system work?",
+      "aliases": [
+        "72 melakarta raga system",
+        "melakarta",
+        "melakarta raga",
+        "melakarta ragas",
+        "72 melakarta ragas",
+        "72 melakarta",
+        "melakarta system",
+        "how many melakarta ragas are there",
+        "how many melakarta ragas",
+        "why are there 72 melakarta ragas",
+        "melakarta raga system",
+        "72 melakarta system",
+        "what is a melakarta raga"
+      ],
+      "answer": "The **72 Melakarta ragas** are parent scales. Each uses all seven swaras in order going up and down.\n\n**Why 72?**\n\n- `Sa` and `Pa` stay fixed.\n- There are **6** ordered Ri–Ga pairs and **6** ordered Dha–Ni pairs.\n- Each combination can use `Ma1` or `Ma2`.\n\nThat gives **6 × 6 × 2 = 72**. Compare Shankarabharanam and Kalyani in Raga Mode to hear what changing just Ma does.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 28,
+          "label": "Carnatic Book1, p. 28"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 30,
+          "label": "Carnatic Book1, p. 30"
+        }
+      ]
+    },
+    {
+      "topic": "Basics",
+      "question": "What are the seven swaras?",
+      "aliases": [
+        "7 swaras",
+        "seven swaras",
+        "seven swaras in carnatic music",
+        "swaras",
+        "swara",
+        "sapta swaras",
+        "saptaswaras",
+        "seven notes",
+        "7 notes",
+        "basic swaras",
+        "list the seven swaras",
+        "names of seven swaras",
+        "7 swaras in carnatic music",
+        "sa ri ga ma pa dha ni",
+        "notes in carnatic music"
+      ],
+      "answer": "The seven swaras are **Sa, Ri, Ga, Ma, Pa, Dha and Ni**.\n\n| Swara | Full name |\n| --- | --- |\n| `Sa` | Shadjam |\n| `Ri` | Rishabham |\n| `Ga` | Gandharam |\n| `Ma` | Madhyamam |\n| `Pa` | Panchamam |\n| `Dha` | Dhaivatam |\n| `Ni` | Nishadam |\n\nThe next `Sa′` begins the upper octave.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 23,
+          "label": "Carnatic Book1, p. 23"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 24,
+          "label": "Carnatic Book1, p. 24"
+        }
+      ]
+    },
+    {
+      "topic": "Basics",
+      "question": "What is Carnatic music?",
+      "aliases": [
+        "carnatic",
+        "carnatic music",
+        "karnataka sangeetha",
+        "carnatic music basics",
+        "basics of carnatic music",
+        "indian classical carnatic music"
+      ],
+      "answer": "**Carnatic music** is a classical music tradition of South India. A performance often combines a composed piece with improvisation.\n\n- **Raga** gives the melody its identity.\n- **Tala** provides a repeating rhythmic cycle.\n- **Gamaka** shapes how a note moves and sounds.\n\nA good starting exercise is to sing a short phrase and then find the same notes on your violin.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 26,
+          "label": "Carnatic Book1, p. 26"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 29,
+          "label": "Carnatic Book1, p. 29"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 31,
+          "label": "Carnatic Book1, p. 31"
+        }
+      ]
+    },
+    {
+      "topic": "Basics",
+      "question": "What is a raga?",
+      "aliases": [
+        "raga",
+        "ragas",
+        "raga in carnatic music",
+        "meaning of raga",
+        "define raga",
+        "what is meant by raga",
+        "carnatic raga"
+      ],
+      "answer": "A **raga** is a melodic framework. Its identity comes from the notes, their order, characteristic phrases and ornaments.\n\nFor example, Mohanam uses `Sa Ri2 Ga3 Pa Dha2`. Play `Ga3 Pa Dha2 Pa Ga3` slowly and listen to how the phrase returns to Ga.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 29,
+          "label": "Carnatic Book1, p. 29"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 30,
+          "label": "Carnatic Book1, p. 30"
+        }
+      ]
+    },
+    {
+      "topic": "Basics",
+      "question": "What is tala?",
+      "aliases": [
+        "tala",
+        "tala in carnatic music",
+        "meaning of tala",
+        "define tala",
+        "talas",
+        "rhythm in carnatic music"
+      ],
+      "answer": "**Tala** is a repeating rhythmic cycle. Each cycle groups beats in a particular pattern.\n\nFor example, Adi tala has eight beats, grouped **4 + 2 + 2**. Count the groups aloud, then play one swara per beat without changing speed.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 31,
+          "label": "Carnatic Book1, p. 31"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 32,
+          "label": "Carnatic Book1, p. 32"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 48,
+          "label": "Carnatic Book1, p. 48"
+        }
+      ]
+    },
+    {
+      "topic": "Basics",
+      "question": "How do I count Adi tala?",
+      "aliases": [
+        "adi tala",
+        "adi tala beats",
+        "beats in adi tala",
+        "how many beats in adi tala",
+        "how many beats are there in adi tala",
+        "count adi tala",
+        "show adi tala"
+      ],
+      "answer": "**Adi tala has eight beats** grouped as `4 + 2 + 2`.\n\n1. **Beats 1–4** — clap, then count your little, ring and middle fingers.\n2. **Beats 5–6** — clap, then turn the hand over in a wave.\n3. **Beats 7–8** — repeat the clap and wave.\n\nKeep all eight beats equally spaced and return to beat one.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 32,
+          "label": "Carnatic Book1, p. 32"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 48,
+          "label": "Carnatic Book1, p. 48"
+        }
+      ]
+    },
+    {
+      "topic": "Basics",
+      "question": "What is a gamaka?",
+      "aliases": [
+        "gamaka",
+        "gamakas",
+        "gamaka in carnatic music",
+        "gamaka on violin",
+        "meaning of gamaka",
+        "play gamakas",
+        "practice gamakas",
+        "gamakam on violin",
+        "play gamakas on violin"
+      ],
+      "answer": "A **gamaka** is a shaped movement of pitch that gives a phrase its character. A slide between notes and an oscillation around a note can both be gamakas.\n\n**On the violin**\n\n1. Play a steady note and listen to its center.\n2. Sing a short ornament from a familiar phrase.\n3. Copy the shape slowly, keeping the bow even.\n\nFollow the movement used in that particular raga. A steady vibrato on every note will sound different.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 26,
+          "label": "Carnatic Book1, p. 26"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 27,
+          "label": "Carnatic Book1, p. 27"
+        }
+      ]
+    },
+    {
+      "topic": "Basics",
+      "question": "What is shruti?",
+      "aliases": [
+        "shruti",
+        "shruti in carnatic music",
+        "meaning of shruti",
+        "shruti and swara",
+        "difference between shruti and swara"
+      ],
+      "answer": "In everyday practice, **shruti** often means the reference pitch you tune to. In music theory it can also mean a fine distinction in pitch.\n\nA **swara** is a named musical note such as `Sa` or `Ri`. Match your Sa to a steady drone first, then listen to the other swaras against it.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 24,
+          "label": "Carnatic Book1, p. 24"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 25,
+          "label": "Carnatic Book1, p. 25"
+        }
+      ]
+    },
+    {
+      "topic": "Basics",
+      "question": "What is Sa?",
+      "aliases": [
+        "sa",
+        "tonic",
+        "sa in carnatic music",
+        "tonic sa",
+        "sa frequency",
+        "frequency of sa",
+        "what frequency is sa",
+        "is sa always 220 hz"
+      ],
+      "answer": "**Sa is your tonic**, the reference for every other swara. Its frequency depends on your tuning.\n\nYana Shri starts at **220 Hz**. If your Sa is 196 Hz, enter 196 in **Practice → Calibrate Sa**. Your upper Sa will then be 392 Hz.",
+      "sources": []
+    },
+    {
+      "topic": "Basics",
+      "question": "What is the difference between lower and upper Sa?",
+      "aliases": [
+        "upper sa",
+        "high sa",
+        "tara sa",
+        "lower sa and upper sa",
+        "difference between sa and upper sa",
+        "octaves",
+        "sthayi",
+        "octave"
+      ],
+      "answer": "**Upper Sa is twice the frequency of your base Sa.** The Sa an octave below is half its frequency.\n\nWith a 220 Hz tonic, the three registers are `110 Hz`, `220 Hz` and `440 Hz`. In Yana Shri, `Sa′` marks the upper note.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 25,
+          "label": "Carnatic Book1, p. 25"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 26,
+          "label": "Carnatic Book1, p. 26"
+        }
+      ]
+    },
+    {
+      "topic": "Ragas",
+      "question": "What are arohana and avarohana?",
+      "aliases": [
+        "arohana",
+        "avarohana",
+        "arohana and avarohana",
+        "arohana vs avarohana",
+        "difference between arohana and avarohana",
+        "ascending and descending scales"
+      ],
+      "answer": "**Arohana** is the ascending movement of a raga. **Avarohana** is its descending movement. They can use different notes or orders.\n\n**Malahari** is a good example.\n\n- Up · `Sa Ri1 Ma1 Pa Dha1 Sa′`\n- Down · `Sa′ Dha1 Pa Ma1 Ga3 Ri1 Sa`\n\nListen for Ga3 on the way down. It is absent on the way up.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 29,
+          "label": "Carnatic Book1, p. 29"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 30,
+          "label": "Carnatic Book1, p. 30"
+        }
+      ]
+    },
+    {
+      "topic": "Ragas",
+      "question": "What is a janya raga?",
+      "aliases": [
+        "janya",
+        "janya raga",
+        "janya ragas",
+        "janaka and janya ragas",
+        "janaka vs janya",
+        "difference between janaka and janya ragas",
+        "melakarta vs janya",
+        "difference between melakarta and janya ragas"
+      ],
+      "answer": "A **janya raga** is derived from a parent or **janaka** raga. It can omit notes, use a distinctive order, or develop its own characteristic phrases.\n\nFor example, Mohanam uses just five notes in each direction. It has no Ma or Ni.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 30,
+          "label": "Carnatic Book1, p. 30"
+        }
+      ]
+    },
+    {
+      "topic": "Ragas",
+      "question": "How do Shankarabharanam and Kalyani differ?",
+      "aliases": [
+        "shankarabharanam vs kalyani",
+        "difference between shankarabharanam and kalyani",
+        "difference between kalyani and shankarabharanam",
+        "kalyani vs shankarabharanam"
+      ],
+      "answer": "The scales differ at **Ma**. Shankarabharanam uses `Ma1`, while Kalyani uses the higher `Ma2`.\n\n1. Play `Ga3 Ma1 Pa` in Shankarabharanam.\n2. Switch to Kalyani and play `Ga3 Ma2 Pa` at the same Sa.\n3. Listen to the smaller gap between Ma and Pa in Kalyani.",
+      "sources": []
+    },
+    {
+      "topic": "Lessons",
+      "question": "What is Janta Varisai?",
+      "aliases": [
+        "janta varisai",
+        "janta varisais",
+        "practice janta varisai",
+        "janta swaras",
+        "play janta varisai"
+      ],
+      "answer": "**Janta Varisai** uses paired notes to build control over repeated swaras.\n\n1. Begin with `Sa Sa · Ri Ri · Ga Ga · Ma Ma`.\n2. Keep the two notes in each pair equal in length.\n3. Give the second note a clear attack without squeezing the bow.\n\nRepeat slowly until each pair stays in tune.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 49,
+          "label": "Carnatic Book1, p. 49"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 50,
+          "label": "Carnatic Book1, p. 50"
+        }
+      ]
+    },
+    {
+      "topic": "Lessons",
+      "question": "What is an alankara?",
+      "aliases": [
+        "alankara",
+        "alankaras",
+        "alankara in carnatic music",
+        "practice alankaras"
+      ],
+      "answer": "An **alankara** is a swara exercise set to a particular tala. It helps you keep the beat while the note pattern changes.\n\nClap the tala first. Sing one line, then play it on the violin. Check that the next line begins at the right point in the cycle.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 52,
+          "label": "Carnatic Book1, p. 52"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 53,
+          "label": "Carnatic Book1, p. 53"
+        }
+      ]
+    },
+    {
+      "topic": "Lessons",
+      "question": "What is a varnam?",
+      "aliases": [
+        "varnam",
+        "varnams",
+        "varnam in carnatic music"
+      ],
+      "answer": "A **varnam** is a composition that teaches the characteristic phrases and movements of a raga.\n\n- The first part usually includes the pallavi, anupallavi and a composed swara passage.\n- The second part returns to the charanam between further swara passages.\n\nPractice one phrase at a time before joining the sections.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 61,
+          "label": "Carnatic Book1, p. 61"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 62,
+          "label": "Carnatic Book1, p. 62"
+        }
+      ]
+    },
+    {
+      "topic": "Lessons",
+      "question": "Who are the Carnatic music Trinity?",
+      "aliases": [
+        "trinity of carnatic music",
+        "carnatic trinity",
+        "trinity",
+        "musical trinity",
+        "trinity of carnatic music composers",
+        "who are the trinity of carnatic music",
+        "three composers of carnatic music",
+        "carnatic music trinity"
+      ],
+      "answer": "The **Carnatic Trinity** are three influential composers.\n\n- **Tyagaraja**\n- **Muthuswami Dikshitar**\n- **Syama Sastri**\n\nTry listening to a kriti by each composer and follow how the main line returns between sections.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 40,
+          "label": "Carnatic Book1, p. 40"
+        },
+        {
+          "book": "Carnatic Book1",
+          "page": 41,
+          "label": "Carnatic Book1, p. 41"
+        }
+      ]
+    },
+    {
+      "topic": "Lessons",
+      "question": "Who was Purandara Dasa?",
+      "aliases": [
+        "purandara dasa",
+        "purandaradasa",
+        "father of carnatic music",
+        "who is the father of carnatic music",
+        "who is purandara dasa"
+      ],
+      "answer": "**Purandara Dasa** was a composer and teacher widely known as the father of Carnatic music.\n\nHe helped organize early training around exercises such as Sarali Varisai and Janta Varisai. Many students still begin these patterns in Mayamalavagowla.",
+      "sources": [
+        {
+          "book": "Carnatic Book1",
+          "page": 38,
+          "label": "Carnatic Book1, p. 38"
+        }
+      ]
+    },
+    {
+      "topic": "Practice",
+      "question": "How do I start learning Carnatic violin?",
+      "aliases": [
+        "start learning violin",
+        "learn violin",
+        "learn carnatic violin",
+        "start learning carnatic violin",
+        "start playing violin",
+        "start practicing violin",
+        "violin for beginners",
+        "carnatic violin for beginners",
+        "beginner violin",
+        "i am a beginner",
+        "where do i start",
+        "where should i start",
+        "how should i start learning violin"
+      ],
+      "answer": "Start by matching **one steady Sa** before learning a full scale.\n\n1. Open **Courses → Chapter 1** and listen to the sound of Sa.\n2. Set your tonic in **Practice → Calibrate Sa**.\n3. Listen to the reference, wait for it to finish, then play Sa with an even bow.\n4. Add Ri only when you can repeat Sa comfortably.\n\nA teacher can help you find a relaxed playing position from the start.",
+      "sources": []
+    },
+    {
+      "topic": "Practice",
+      "question": "How can I improve my bowing?",
+      "aliases": [
+        "bowing",
+        "bowing techniques",
+        "violin bowing",
+        "improve my bowing",
+        "improve bowing",
+        "improve violin bowing",
+        "bowing exercises",
+        "practice bowing",
+        "practice bowing on violin",
+        "smooth bowing",
+        "get a clear sound",
+        "why does my violin sound scratchy"
+      ],
+      "answer": "For a **steadier tone**, start with slow open-string strokes.\n\n1. Draw the bow parallel to the bridge for four counts.\n2. Change direction smoothly for four more counts.\n3. Keep the contact point steady. If the sound scratches, lighten the pressure or increase bow speed slightly.\n4. Try the same exercise on a neighboring string.\n\nChange just one thing at a time so you can hear what helped.",
+      "sources": [
+        {
+          "label": "Yamaha · Bowing",
+          "url": "https://www.yamaha.com/en/musical_instrument_guide/violin/play/play002.html"
+        }
+      ]
+    },
+    {
+      "topic": "Practice",
+      "question": "How do I improve my pitch accuracy?",
+      "aliases": [
+        "improve intonation",
+        "improve pitch accuracy",
+        "improve my intonation",
+        "improve my pitch",
+        "improve swara accuracy",
+        "improve my swara accuracy",
+        "play in tune",
+        "what does too sharp mean",
+        "what does too flat mean",
+        "too sharp",
+        "too flat",
+        "sharp and flat",
+        "difference between sharp and flat"
+      ],
+      "answer": "**Too sharp** means your note is higher than the target. **Too flat** means it is lower.\n\n- For a stopped note that is sharp, move the finger a little toward the scroll.\n- For a flat note, move it toward the bridge.\n- For an open string, check your tuning and the Sa setting.\n\nPlay the reference again, then repeat the note slowly to check the change.",
+      "sources": []
+    },
+    {
+      "topic": "Practice",
+      "question": "What should I practice every day?",
+      "aliases": [
+        "daily practice",
+        "daily practice routine",
+        "violin practice routine",
+        "daily violin practice routine",
+        "practice plan",
+        "how long should i practice",
+        "how long should i practice violin",
+        "beginner practice routine",
+        "how often should i practice"
+      ],
+      "answer": "Try this **15-minute beginner routine**.\n\n1. **3 minutes** — tune, match Sa and play slow open strings.\n2. **5 minutes** — play a Sarali Varisai exercise with a steady beat.\n3. **4 minutes** — repeat a short phrase from one raga.\n4. **3 minutes** — record once and choose one change for tomorrow.\n\nKeep the tempo slow enough to hear each note clearly.",
+      "sources": []
+    },
+    {
+      "topic": "App help",
+      "question": "How do I calibrate Sa?",
+      "aliases": [
+        "calibrate sa",
+        "calibration",
+        "sa calibration",
+        "set sa",
+        "set my sa",
+        "calibrate my sa",
+        "calibrate sa in yana shri",
+        "change my sa",
+        "change sa",
+        "set tonic",
+        "set my tonic",
+        "calibrate the tonic",
+        "set sa frequency"
+      ],
+      "answer": "Open **Practice → Calibrate Sa**.\n\n1. Tap **Record** and allow microphone access.\n2. Hold a steady Sa for three seconds.\n3. Check the detected pitch, then tap **Use this Sa**.\n\nIf you know your tonic, enter its frequency in Hz and tap **Apply**. This sets the reference pitch used for practice.",
+      "sources": []
+    },
+    {
+      "topic": "App help",
+      "question": "Why is my microphone not working?",
+      "aliases": [
+        "microphone not working",
+        "mic not working",
+        "my mic is not working",
+        "my microphone is not working",
+        "microphone permission denied",
+        "enable microphone",
+        "enable my microphone",
+        "no sound detected",
+        "mic error",
+        "why is my mic not working",
+        "allow microphone access"
+      ],
+      "answer": "Open the app in **Safari or Chrome** over HTTPS.\n\n1. Open the site’s permissions and allow microphone access.\n2. Close other apps using the microphone, then reload the page.\n3. Open **Practice → Calibrate Sa → Record** and hold a note for three seconds.\n\nIf a Bluetooth headset is connected, check which microphone is picking up your violin.",
+      "sources": []
+    },
+    {
+      "topic": "App help",
+      "question": "How do I analyze a recording?",
+      "aliases": [
+        "analyze a recording",
+        "analyze my recording",
+        "analyze my violin playing",
+        "upload audio",
+        "upload a recording",
+        "upload a video",
+        "session analysis",
+        "use analysis",
+        "analyze audio"
+      ],
+      "answer": "Use **Analysis** to check a recording.\n\n1. Select an audio or video file with a clear violin part.\n2. Enter your Sa in Hz if you know it. Choose a raga if you want a score against its ascending scale.\n3. Tap **Analyze Audio / Video**.\n4. Read the pitch graph and tap a detected note to inspect its frequency and tuning offset.",
+      "sources": []
+    },
+    {
+      "topic": "App help",
+      "question": "How do I unlock the next chapter?",
+      "aliases": [
+        "unlock the next chapter",
+        "unlock next chapter",
+        "unlock chapter 2",
+        "unlock a chapter",
+        "why is my chapter locked",
+        "why is the next chapter locked",
+        "why is the quiz locked",
+        "unlock the quiz",
+        "pass the quiz",
+        "course progress"
+      ],
+      "answer": "Complete the current chapter in order.\n\n1. Finish the lesson video to open the quiz.\n2. Score at least **70%** on the standard course quiz. You can retry it.\n3. Complete the chapter’s violin practice.\n\nReturn to **Courses** to check your progress and start the next chapter.",
+      "sources": []
+    },
+    {
+      "topic": "App help",
+      "question": "What can you help me with?",
+      "aliases": [
+        "hi",
+        "hello",
+        "hey",
+        "namaste",
+        "help",
+        "what can you do",
+        "who are you",
+        "yana shri",
+        "what is yana shri",
+        "hi there"
+      ],
+      "answer": "I’m **Yana Shri**, your Carnatic violin practice assistant. Try a question like these.\n\n- How do I calibrate Sa?\n- What are the seven swaras?\n- How do I practice Sarali Varisai on violin?\n\nOpen **Questions** to browse more topics.",
+      "sources": []
+    },
+    {
+      "topic": "Ragas",
+      "question": "What are the notes of Mohanam?",
+      "aliases": [
+        "Mohanam",
+        "Mohanam raga",
+        "raga Mohanam",
+        "Mohanam scale",
+        "Mohanam swaras",
+        "swaras in Mohanam",
+        "notes in Mohanam",
+        "swaras of Mohanam",
+        "Mohanam arohana and avarohana",
+        "arohana and avarohana of Mohanam",
+        "play Mohanam",
+        "play Mohanam on violin"
+      ],
+      "answer": "**Mohanam** is a five-note raga. Listen for the jump from Ga3 to Pa.\n\n- **Arohana** · `Sa Ri2 Ga3 Pa Dha2 Sa′`\n- **Avarohana** · `Sa′ Dha2 Pa Ga3 Ri2 Sa`\n\nIn **Raga Mode**, select Mohanam and tap a swara to hear its reference tone.",
+      "sources": []
+    },
+    {
+      "topic": "Ragas",
+      "question": "What are the notes of Shankarabharanam?",
+      "aliases": [
+        "Shankarabharanam",
+        "Shankarabharanam raga",
+        "raga Shankarabharanam",
+        "Shankarabharanam scale",
+        "Shankarabharanam swaras",
+        "swaras in Shankarabharanam",
+        "notes in Shankarabharanam",
+        "swaras of Shankarabharanam",
+        "Shankarabharanam arohana and avarohana",
+        "arohana and avarohana of Shankarabharanam",
+        "play Shankarabharanam",
+        "play Shankarabharanam on violin"
+      ],
+      "answer": "**Shankarabharanam** uses Ma1. Compare the distance from Ma1 to Pa with the same movement in Kalyani.\n\n- **Arohana** · `Sa Ri2 Ga3 Ma1 Pa Dha2 Ni3 Sa′`\n- **Avarohana** · `Sa′ Ni3 Dha2 Pa Ma1 Ga3 Ri2 Sa`\n\nIn **Raga Mode**, select Shankarabharanam and tap a swara to hear its reference tone.",
+      "sources": []
+    },
+    {
+      "topic": "Ragas",
+      "question": "What are the notes of Kalyani?",
+      "aliases": [
+        "Kalyani",
+        "Kalyani raga",
+        "raga Kalyani",
+        "Kalyani scale",
+        "Kalyani swaras",
+        "swaras in Kalyani",
+        "notes in Kalyani",
+        "swaras of Kalyani",
+        "Kalyani arohana and avarohana",
+        "arohana and avarohana of Kalyani",
+        "play Kalyani",
+        "play Kalyani on violin"
+      ],
+      "answer": "**Kalyani** uses Ma2. Listen to the small step from Ma2 to Pa.\n\n- **Arohana** · `Sa Ri2 Ga3 Ma2 Pa Dha2 Ni3 Sa′`\n- **Avarohana** · `Sa′ Ni3 Dha2 Pa Ma2 Ga3 Ri2 Sa`\n\nIn **Raga Mode**, select Kalyani and tap a swara to hear its reference tone.",
+      "sources": []
+    },
+    {
+      "topic": "Ragas",
+      "question": "What are the notes of Hamsadhwani?",
+      "aliases": [
+        "Hamsadhwani",
+        "Hamsadhwani raga",
+        "raga Hamsadhwani",
+        "Hamsadhwani scale",
+        "Hamsadhwani swaras",
+        "swaras in Hamsadhwani",
+        "notes in Hamsadhwani",
+        "swaras of Hamsadhwani",
+        "Hamsadhwani arohana and avarohana",
+        "arohana and avarohana of Hamsadhwani",
+        "play Hamsadhwani",
+        "play Hamsadhwani on violin"
+      ],
+      "answer": "**Hamsadhwani** uses five notes. Notice how Pa moves straight to Ni3.\n\n- **Arohana** · `Sa Ri2 Ga3 Pa Ni3 Sa′`\n- **Avarohana** · `Sa′ Ni3 Pa Ga3 Ri2 Sa`\n\nIn **Raga Mode**, select Hamsadhwani and tap a swara to hear its reference tone.",
+      "sources": []
+    },
+    {
+      "topic": "Ragas",
+      "question": "What are the notes of Malahari?",
+      "aliases": [
+        "Malahari",
+        "Malahari raga",
+        "raga Malahari",
+        "Malahari scale",
+        "Malahari swaras",
+        "swaras in Malahari",
+        "notes in Malahari",
+        "swaras of Malahari",
+        "Malahari arohana and avarohana",
+        "arohana and avarohana of Malahari",
+        "play Malahari",
+        "play Malahari on violin"
+      ],
+      "answer": "**Malahari** skips Ga3 on the way up and includes it on the way down.\n\n- **Arohana** · `Sa Ri1 Ma1 Pa Dha1 Sa′`\n- **Avarohana** · `Sa′ Dha1 Pa Ma1 Ga3 Ri1 Sa`\n\nIn **Raga Mode**, select Malahari and tap a swara to hear its reference tone.",
+      "sources": []
+    },
+    {
+      "topic": "Ragas",
+      "question": "What are the notes of Mayamalavagowla?",
+      "aliases": [
+        "Mayamalavagowla",
+        "Mayamalavagowla raga",
+        "raga Mayamalavagowla",
+        "Mayamalavagowla scale",
+        "Mayamalavagowla swaras",
+        "swaras in Mayamalavagowla",
+        "notes in Mayamalavagowla",
+        "swaras of Mayamalavagowla",
+        "Mayamalavagowla arohana and avarohana",
+        "arohana and avarohana of Mayamalavagowla",
+        "play Mayamalavagowla",
+        "play Mayamalavagowla on violin"
+      ],
+      "answer": "**Mayamalavagowla** uses Ri1 and Dha1. Listen to the small steps from Sa to Ri1 and Pa to Dha1.\n\n- **Arohana** · `Sa Ri1 Ga3 Ma1 Pa Dha1 Ni3 Sa′`\n- **Avarohana** · `Sa′ Ni3 Dha1 Pa Ma1 Ga3 Ri1 Sa`\n\nIn **Raga Mode**, select Mayamalavagowla and tap a swara to hear its reference tone.",
+      "sources": []
+    }
+  ]
+}

@@ -1,18 +1,17 @@
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import Modal from "./Modal.jsx";
 import { NavLink, useLocation } from "react-router-dom";
 import Sidebar, { navLinks } from "./Sidebar.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
-import { checkHealth } from "../services/api";
+import { ConnectionContext, useConnection } from "../hooks/useConnection";
 import { useAuth } from "../contexts/AuthContext";
-import { LogOut, User, Menu, X, Info, HelpCircle } from "lucide-react";
+import { LogOut, User, Menu, X, RefreshCw } from "lucide-react";
 import { cn } from "../lib/utils";
 
 const Shell = ({ children }) => {
-  const [online, setOnline] = useState(false);
+  const { status, retry } = useConnection();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [showStatusHelp, setShowStatusHelp] = useState(false);
   const { user, logout, isAdmin } = useAuth();
 
   const { pathname } = useLocation();
@@ -32,33 +31,6 @@ const Shell = ({ children }) => {
   }, []);
 
   const visibleLinks = navLinks.filter((link) => !link.adminOnly || isAdmin);
-
-  useEffect(() => {
-    let mounted = true;
-    const ping = async () => {
-      try {
-        const data = await checkHealth();
-        if (mounted) {
-          const isUp = Boolean(
-            data?.status === "healthy" ||
-            data?.status === "ok" ||
-            data?.status === "running" ||
-            data?.ok === true ||
-            data?.database === "connected"
-          );
-          setOnline(isUp);
-        }
-      } catch (error) {
-        if (mounted) setOnline(false);
-      }
-    };
-    ping();
-    const interval = setInterval(ping, 8000);
-    return () => {
-      mounted = false;
-      clearInterval(interval);
-    };
-  }, []);
 
   return (
     <div className="min-h-screen transition-colors duration-300 bg-background text-primary">
@@ -172,60 +144,25 @@ const Shell = ({ children }) => {
 
               <ThemeToggle />
 
-              {/* Status Pill */}
-              <button
-                onClick={() => setShowStatusHelp((prev) => !prev)}
-                className="flex items-center gap-1.5 rounded-full border border-subtle bg-card px-2 sm:px-3 py-1.5 text-xs hover:bg-hover transition cursor-pointer"
-                title="Click for connection info"
-              >
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    online ? "bg-success" : "bg-error animate-pulse"
-                  }`}
-                />
-                <span className="text-secondary font-medium">
-                  {online ? "Connected" : "Offline"}
-                </span>
-                {!online && <HelpCircle size={12} className="text-muted hidden sm:inline" />}
-              </button>
+              <div role="status" aria-live="polite" className="text-xs font-medium text-secondary">
+                {status === "offline" ? (
+                  <button
+                    onClick={retry}
+                    title="Retry connection"
+                    aria-label="Offline. Retry connection"
+                    className="flex items-center gap-1.5 rounded-full border border-subtle bg-card px-2 py-1.5 hover:bg-hover sm:px-3"
+                  >
+                    <RefreshCw size={13} className="text-error" aria-hidden /> Offline
+                  </button>
+                ) : (
+                  <span className="flex items-center gap-1.5 rounded-full border border-subtle bg-card px-2 py-1.5 sm:px-3">
+                    <span className={cn("h-2 w-2 rounded-full", status === "connected" ? "bg-success" : "bg-accent motion-safe:animate-pulse")} />
+                    {status === "connected" ? "Connected" : "Connecting"}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
-
-          {/* Backend Offline Explanatory Banner for Mobile & Web Users */}
-          <AnimatePresence>
-            {!online && showStatusHelp && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                className="mb-6 overflow-hidden rounded-2xl border border-warning/30 bg-warning/10 p-4 text-xs text-primary"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex gap-2">
-                    <Info size={16} className="text-warning shrink-0 mt-0.5" />
-                    <div className="space-y-1">
-                      <p className="font-semibold text-warning">Why does it show "Backend Offline"?</p>
-                      <p className="text-secondary leading-relaxed">
-                        • <strong>On Mobile (Vercel deployment):</strong> Vercel only hosts the frontend. Because the backend is running locally on your computer, your mobile phone cannot access <code className="bg-card px-1 rounded">127.0.0.1:5000</code> over the internet.
-                      </p>
-                      <p className="text-secondary leading-relaxed">
-                        • <strong>To fix on Mobile:</strong> Deploy the backend to a cloud host (like Render or Railway) with HTTPS, then add <code className="bg-card px-1 rounded">VITE_API_URL=https://your-backend.onrender.com</code> in your Vercel Project Settings &rarr; Environment Variables and redeploy.
-                      </p>
-                      <p className="text-secondary leading-relaxed">
-                        • <strong>For Local Testing:</strong> Ensure <code className="bg-card px-1 rounded">python backend/api.py</code> is running on your computer.
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => setShowStatusHelp(false)}
-                    className="p-1 text-muted hover:text-primary transition"
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
 
           {/* Main Page Content */}
           <motion.div
@@ -234,7 +171,7 @@ const Shell = ({ children }) => {
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.3 }}
           >
-            {children}
+            <ConnectionContext.Provider value={status}>{children}</ConnectionContext.Provider>
           </motion.div>
         </main>
       </div>
