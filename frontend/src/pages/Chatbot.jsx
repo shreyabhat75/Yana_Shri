@@ -178,7 +178,7 @@ const Chatbot = () => {
             aria-label="Ask a question"
             enterKeyHint="send"
             maxLength={2000}
-            placeholder="Ask a question…"
+            placeholder="Ask about music…"
             className="min-w-0 flex-1 rounded-2xl border border-subtle bg-input px-3 py-3 text-sm text-primary placeholder:text-muted outline-none focus:border-accent sm:px-4"
           />
           <Button type="submit" aria-label="Send" className="px-3 sm:px-4" disabled={loading || !input.trim()}>

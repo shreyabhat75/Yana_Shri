@@ -13,15 +13,23 @@
 
 .chat-answer > * + * { margin-top: .85rem; }
 .chat-answer :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--accent-text);
   font-size: 1.1rem;
   line-height: 1.4;
   font-weight: 700;
 }
+.chat-answer > :is(h1, h2, h3, h4):not(:first-child) {
+  margin-top: 1.35rem;
+  border-top: 1px solid var(--border);
+  padding-top: 1.15rem;
+}
+.chat-answer > :is(h1, h2, h3, h4) + * { margin-top: .55rem; }
 .chat-answer :is(ul, ol) { padding-left: 1.45rem; }
 .chat-answer ul { list-style: disc; }
 .chat-answer ol { list-style: decimal; }
 .chat-answer li { padding-left: .25rem; }
-.chat-answer li + li, .chat-answer li > :is(ul, ol, p) + * { margin-top: .45rem; }
+.chat-answer li + li, .chat-answer li > :is(ul, ol, p) + * { margin-top: .65rem; }
+.chat-answer li br + code { margin-top: .25rem; }
 .chat-answer li::marker { color: var(--accent-text); font-weight: 600; }
 .chat-answer strong { font-weight: 650; }
 .chat-answer a { color: var(--accent-text); text-decoration: underline; }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { findFaq } from "../lib/chatFaqs";
+import { findFaq, isMusicQuestion, scopeReply } from "../lib/chatFaqs";
+import { formatChatAnswer } from "../lib/chatMarkdown";
 import { askChatbot } from "../services/api";
 
 const useChat = () => {
@@ -15,9 +16,12 @@ const useChat = () => {
 
     const user = { role: "user", content: question };
     const faq = findFaq(question);
-    if (faq) {
+    if (faq || !isMusicQuestion(question)) {
       setMessages(prev => [...prev, user, {
-        role: "assistant", content: faq.answer, sources: faq.sources, kind: "faq",
+        role: "assistant",
+        content: faq?.answer ?? scopeReply,
+        sources: faq?.sources ?? [],
+        kind: faq ? "faq" : "out_of_scope",
       }]);
       return;
     }
@@ -32,7 +36,7 @@ const useChat = () => {
       if (!answer?.trim()) throw new Error("Empty reply");
       setMessages(prev => [...prev, {
         role: "assistant",
-        content: answer,
+        content: formatChatAnswer(answer),
         sources: Array.isArray(data.sources) ? data.sources : [],
         kind: data.kind,
       }]);

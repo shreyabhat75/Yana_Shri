@@ -35,7 +35,7 @@ from env import load_env
 load_env()
 
 import chatbot
-from chat_faqs import find_faq
+from chat_faqs import SCOPE_REPLY, find_faq, is_music_question
 from audio_processing import (
     extract_audio,
     load_audio,
@@ -933,6 +933,10 @@ def chat():
         return jsonify(response=faq["answer"], sources=faq["sources"], kind="faq",
                        used_gemini=False, context_preview=None, no_context=False)
 
+    if not is_music_question(question):
+        return jsonify(response=SCOPE_REPLY, sources=[], kind="out_of_scope",
+                       used_gemini=False, context_preview=None, no_context=True)
+
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     cache_key = (" ".join(question.casefold().split()), bool(api_key))
     with chat_lock:
@@ -949,6 +953,9 @@ def chat():
     preview = "\n\n".join(line for line, _ in passages)
     context = preview or "\n\n".join(chunk["text"][:1000] for chunk in retrieved)
     generated = chatbot.generate_gemini_answer(question, context, api_key) if api_key else None
+    if generated == SCOPE_REPLY:
+        return jsonify(response=SCOPE_REPLY, sources=[], kind="out_of_scope",
+                       used_gemini=True, context_preview=None, no_context=True)
 
     # For a local answer cite only the pages from which we actually display text.
     cited = [chunk for _, chunk in passages] if passages else retrieved if generated else []

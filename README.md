@@ -46,6 +46,11 @@ The web chatbot and `POST /chat` share the instant answers in
 and any sources there. The browser answers complete matches locally. Include
 this file alongside the backend when packaging the API outside Docker.
 
+The browser and API use the same music vocabulary in the catalog’s `scope`
+section. Unrecognized or unrelated requests receive a local reminder about
+music topics. Include the musical term or instrument in each new question.
+The browser restores headings and lists from older single-line chat replies.
+
 For other questions, the API searches `data/chatbot_chunks.json` and shows
 relevant excerpts with page numbers. It caches up to 150 successful answers
 per worker. Rebuilding the book data clears that worker's cache.
