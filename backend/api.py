@@ -40,6 +40,7 @@ from audio_processing import (
     extract_audio,
     load_audio,
     detect_pitch,
+    detect_reference_tones,
     smooth_pitch,
     save_pitch_plot,
     summarize_swaras,
@@ -408,8 +409,10 @@ def detect_swaras_from_file(file_path, allowed_swaras=None, sa_freq=None, raga_v
     import numpy as np
 
     y, sr = load_audio(file_path)
-    pitch = detect_pitch(y, sr)
-    times = librosa.times_like(pitch, sr=sr, hop_length=512)
+    pitch = detect_reference_tones(y, sr)
+    if pitch is None:
+        pitch = detect_pitch(y, sr)
+    times = np.arange(len(pitch)) * 512 / sr
 
     sa_source = "given"
     used_sa = sa_freq

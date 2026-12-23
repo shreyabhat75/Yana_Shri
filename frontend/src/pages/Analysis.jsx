@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import { Button } from "../components/ui/button.jsx";
@@ -50,14 +50,34 @@ const Analysis = () => {
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
-  const [lessonMeta, setLessonMeta] = useState(null);
   const [ragas, setRagas] = useState({});
   const [selectedRaga, setSelectedRaga] = useState("");
   const [saFreq, setSaFreq] = useState("");
   const [taskProgress, setTaskProgress] = useState(0);
   const [taskStatus, setTaskStatus] = useState("");
-  const [activeSwaraDetail, setActiveSwaraDetail] = useState(null);
+  const [activeNote, setActiveNote] = useState(0);
+  const [uploadError, setUploadError] = useState("");
+  const detailRef = useRef(null);
+  const resultsRef = useRef(null);
   const { notify } = useToast();
+
+  useEffect(() => {
+    if (result && window.matchMedia("(max-width: 1023px)").matches) {
+      resultsRef.current?.scrollIntoView({ block: "start" });
+    }
+  }, [result]);
+
+  const clearAnalysis = () => {
+    setUploadError("");
+    setResult(null);
+    setActiveNote(0);
+  };
+
+  const selectNote = (index) => {
+    setActiveNote(index);
+    detailRef.current?.focus({ preventScroll: true });
+    detailRef.current?.scrollIntoView({ block: "nearest" });
+  };
 
   useEffect(() => {
     const load = async () => {
@@ -73,10 +93,15 @@ const Analysis = () => {
 
   const handleUpload = async () => {
     if (!file) {
-      notify("Please select an audio or video file to upload.");
+      setUploadError("Please select an audio or video file to upload.");
       return;
     }
 
+    if (saFreq && (Number(saFreq) < 60 || Number(saFreq) > 1500)) {
+      setUploadError("Enter Sa between 60 and 1500 Hz, or leave it blank for automatic detection.");
+      return;
+    }
+    clearAnalysis();
     setLoading(true);
     setTaskProgress(0);
     setTaskStatus("Uploading...");
@@ -91,24 +116,13 @@ const Analysis = () => {
         },
       });
       setResult(data);
-      setLessonMeta(null);
-      if (data?.swarasthanas && data.swarasthanas.length > 0) {
-        setActiveSwaraDetail(data.swarasthanas[0]);
-      } else if (data?.summary && data.summary.length > 0) {
-        setActiveSwaraDetail({
-          variant: data.summary[0],
-          swara: data.summary[0],
-          ...getSwaraMeta(data.summary[0]),
-        });
-      }
-      notify("Analysis complete.");
     } catch (error) {
       const msg =
         error?.response?.data?.error ||
         (error?.code === "ECONNABORTED"
           ? "Analysis timed out - try a shorter clip."
           : error?.message || "");
-      notify(msg ? `Upload failed: ${msg}` : "Backend offline");
+      setUploadError(msg ? `Analysis failed. ${msg}` : "Couldn’t reach the server. Please try again.");
     } finally {
       setLoading(false);
       setTaskProgress(0);
@@ -123,8 +137,7 @@ const Analysis = () => {
     }
     setLoading(true);
     try {
-      const data = await uploadLesson(file, { lesson_name: "lesson_from_analysis" });
-      setLessonMeta(data);
+      await uploadLesson(file, { lesson_name: "lesson_from_analysis" });
       notify("Lesson generated from upload.");
     } catch (error) {
       notify("Failed to generate lesson.");
@@ -150,6 +163,7 @@ const Analysis = () => {
         };
       });
 
+  const activeSwaraDetail = noteList[activeNote];
   const breakdownList = result?.swarasthana_breakdown && result.swarasthana_breakdown.length > 0
     ? result.swarasthana_breakdown
     : [];
@@ -174,15 +188,23 @@ const Analysis = () => {
           <input
             type="file"
             aria-label="Practice recording"
-            accept="video/*,audio/*"
-            onChange={(event) => setFile(event.target.files[0])}
+            accept=".wav,audio/*,video/*"
+            disabled={loading}
+            onChange={(event) => {
+              clearAnalysis();
+              setFile(event.target.files[0] || null);
+            }}
             className="rounded-2xl border border-subtle bg-card p-3 text-sm text-primary"
           />
           <div className="grid gap-3 sm:grid-cols-2">
             <select
               aria-label="Raga for analysis"
               value={selectedRaga}
-              onChange={(event) => setSelectedRaga(event.target.value)}
+              disabled={loading}
+              onChange={(event) => {
+                clearAnalysis();
+                setSelectedRaga(event.target.value);
+              }}
               className="rounded-2xl border border-subtle bg-slate-900 text-white px-4 py-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-accent"
             >
               <option value="" className="bg-slate-900 text-white">No Raga (General Analysis)</option>
@@ -201,12 +223,21 @@ const Analysis = () => {
               inputMode="decimal"
               placeholder="Sa in Hz (optional)"
               value={saFreq}
-              onChange={(event) => setSaFreq(event.target.value)}
+              disabled={loading}
+              onChange={(event) => {
+                clearAnalysis();
+                setSaFreq(event.target.value);
+              }}
               className="rounded-2xl border border-subtle bg-input px-4 py-3 text-sm text-primary"
             />
           </div>
+          {uploadError && (
+            <p role="alert" className="flex items-start gap-2 text-sm font-medium text-error">
+              <AlertCircle size={17} className="mt-0.5 shrink-0" aria-hidden /> {uploadError}
+            </p>
+          )}
           {loading && (
-            <div className="flex flex-col gap-1.5 py-1">
+            <div role="status" className="flex flex-col gap-1.5 py-1">
               <div className="flex justify-between text-xs text-secondary">
                 <span>{taskStatus || "Processing audio..."}</span>
                 <span>{taskProgress}%</span>
@@ -230,7 +261,7 @@ const Analysis = () => {
         </CardContent>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div ref={resultsRef} className="grid scroll-mt-4 gap-6 lg:grid-cols-2">
         {/* Pitch Contour */}
         <Card>
           <CardContent>
@@ -238,7 +269,7 @@ const Analysis = () => {
               <Sparkles size={18} className="text-accent" /> Pitch Contour
             </h3>
             <p className="text-xs text-secondary mt-0.5">
-              Continuous fundamental frequency trajectory across the recording
+              Pitch in Hz over time. Gaps show pauses or unclear notes.
             </p>
             <div className="mt-4 h-52 min-w-0 sm:h-64">
               {loading ? (
@@ -279,42 +310,44 @@ const Analysis = () => {
             <h3 className="text-lg font-semibold flex items-center gap-2">
               <Music size={18} className="text-accent" /> Detected Swara Sequence & Swarasthanas
             </h3>
-            <p className="text-xs text-secondary">
-              Click any note badge below to view its exact <strong>Swarasthana</strong>, ratio, cents, and violin fingering.
+            <p className="text-sm text-secondary">
+              Tap a note to see its pitch, tuning and violin fingering.
             </p>
 
             {loading ? (
               <div className="h-10 w-full rounded-2xl border border-subtle bg-card animate-pulse" />
             ) : noteList.length > 0 ? (
-              <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto p-1">
-                {noteList.map((item, i) => {
-                  const meta = item.name ? item : getSwaraMeta(item.variant || item.swara);
-                  const isSelected = activeSwaraDetail?.variant === (item.variant || item.swara);
-                  return (
-                    <button
-                      key={`${item.variant || item.swara}-${i}`}
-                      onClick={() => setActiveSwaraDetail(item)}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
-                        isSelected
-                          ? "border-accent bg-accent/20 text-accent ring-2 ring-accent/30"
-                          : "border-subtle bg-card text-primary hover:border-accent/50 hover:bg-hover"
-                      }`}
-                    >
-                      <span className="font-bold text-accent">{item.code || meta.code || item.variant || item.swara}</span>
-                      <span className="text-secondary font-normal truncate max-w-[110px]">{meta.name || item.name}</span>
-                    </button>
-                  );
-                })}
+              <div role="group" aria-label="Detected notes in order" className="flex max-h-48 flex-wrap gap-1 overflow-y-auto p-1 sm:gap-2">
+                {noteList.map((item, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-pressed={activeNote === i}
+                    aria-controls="note-details"
+                    onClick={() => selectNote(i)}
+                    className={`flex min-h-12 min-w-11 flex-col items-center justify-center rounded-xl border px-1.5 py-1 transition sm:min-w-14 ${
+                      activeNote === i
+                        ? "border-transparent bg-accent text-white"
+                        : "border-subtle bg-card text-primary hover:bg-hover"
+                    }`}
+                  >
+                    <span className="font-bold">{item.swara || item.variant}</span>
+                    {item.code && <span className="text-xs opacity-80">{item.code}</span>}
+                  </button>
+                ))}
               </div>
             ) : (
-              <p className="text-sm text-secondary italic">No swaras detected yet. Upload a recording above.</p>
+              <p className="text-sm text-secondary italic">
+                {result ? "No clear notes detected. Try a louder recording with less background noise."
+                  : "Upload a recording to see the notes in order."}
+              </p>
             )}
 
             <div className="grid grid-cols-2 gap-4 pt-2 border-t border-subtle">
               <div>
-                <p className="text-xs text-secondary">Accuracy Score</p>
+                <p className="text-xs text-secondary">{selectedRaga ? "Accuracy Score" : "Notes detected"}</p>
                 <p className="text-2xl font-bold text-primary mt-0.5">
-                  {typeof result?.accuracy === "number" ? `${result.accuracy}%` : "--"}
+                  {result && !selectedRaga ? noteList.length : typeof result?.accuracy === "number" ? `${result.accuracy}%` : "--"}
                 </p>
               </div>
               <div>
@@ -333,8 +366,8 @@ const Analysis = () => {
             </div>
 
             {result?.feedback && (
-              <div className="rounded-2xl border border-subtle bg-card p-3 text-xs text-secondary">
-                <span className="font-semibold text-primary">Feedback: </span>
+              <div role="status" className="rounded-2xl border border-subtle bg-card p-3 text-xs text-secondary">
+                <span className="sr-only">Analysis complete. </span>
                 {result.feedback}
               </div>
             )}
@@ -351,15 +384,15 @@ const Analysis = () => {
 
       {/* Detailed Swarasthana Lakshana Inspector */}
       {activeSwaraDetail && (
-        <Card className="border border-accent/40 bg-accent/5">
+        <section id="note-details" ref={detailRef} tabIndex={-1} aria-label="Selected note details" className="scroll-my-3 rounded-2xl border border-subtle bg-card shadow-card">
           <CardContent className="sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle pb-4">
               <div className="flex items-center gap-3">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-accent text-white font-bold text-xl shadow-md">
-                  {activeSwaraDetail.code || getSwaraMeta(activeSwaraDetail.variant || activeSwaraDetail.swara).code}
+                  {activeSwaraDetail.swara || activeSwaraDetail.variant}
                 </div>
                 <div>
-                  <h4 className="text-xl font-bold text-primary">
+                  <h4 aria-live="polite" className="text-xl font-bold text-primary">
                     {activeSwaraDetail.name || getSwaraMeta(activeSwaraDetail.variant || activeSwaraDetail.swara).name}
                   </h4>
                   <p className="text-xs text-secondary">
@@ -429,7 +462,7 @@ const Analysis = () => {
               </div>
             </div>
           </CardContent>
-        </Card>
+        </section>
       )}
 
       {/* Full Swarasthanas Distribution Table */}
@@ -459,11 +492,14 @@ const Analysis = () => {
                   {breakdownList.map((row, i) => (
                     <tr
                       key={row.variant || i}
-                      onClick={() => setActiveSwaraDetail(row)}
+                      onClick={() => {
+                        const index = noteList.findIndex(note => note.variant === row.variant);
+                        if (index >= 0) selectNote(index);
+                      }}
                       className="hover:bg-hover transition cursor-pointer"
                     >
                       <td className="py-2.5 px-3 font-bold text-accent">
-                        {row.code || row.variant}
+                        <button type="button" aria-controls="note-details" className="underline underline-offset-2">{row.code || row.variant}</button>
                       </td>
                       <td className="py-2.5 px-3 font-medium text-primary">
                         {row.name}

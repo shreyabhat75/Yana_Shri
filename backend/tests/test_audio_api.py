@@ -3,7 +3,7 @@ import wave
 import base64
 import pytest
 import numpy as np
-from audio_processing import load_audio_from_bytes, extract_audio_from_request
+from audio_processing import load_audio_from_bytes, extract_audio_from_request, detect_reference_tones
 from api import app
 
 
@@ -25,6 +25,38 @@ def client():
     app.config["TESTING"] = True
     with app.test_client() as c:
         yield c
+
+
+def test_analysis_five_notes_without_raga(client):
+    """NV07: a clean WAV at Sa=220 should yield five ordered, inspectable notes."""
+    sr = 22050
+    t = np.arange(round(0.8 * sr)) / sr
+    parts = []
+    for frequency in [220, 247.5, 275, 330, 220 * 5 / 3]:
+        parts.extend([0.3 * np.sin(2 * np.pi * frequency * t), np.zeros(round(0.4 * sr))])
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as output:
+        output.setparams((1, 2, sr, 0, "NONE", ""))
+        output.writeframes((np.concatenate(parts) * 32767).astype("<i2").tobytes())
+    buf.seek(0)
+
+    response = client.post("/upload", data={"file": (buf, "test.wav"), "sa": "220"})
+    assert response.status_code == 200
+    data = response.get_json()
+    assert data["raga"] is None and data["sa_freq"] == 220
+    assert data["summary"] == ["Sa", "Ri", "Ga", "Pa", "Dha"]
+    notes = data["swarasthanas"]
+    assert [item["swara"] for item in notes] == data["summary"]
+    assert [item["exact_freq"] for item in notes] == [220, 247.5, 275, 330, 366.7]
+    assert [item["western"] for item in notes] == ["A3", "B3", "C♯4", "E4", "F♯4"]
+    assert any(hz is not None for hz in data["graph"]["data"])
+    assert all(abs(item["cents_offset"]) < 2 for item in notes)
+
+
+def test_complex_timbres_keep_the_standard_tracker():
+    t = np.arange(22050) / 22050
+    audio = np.sin(2 * np.pi * 220 * t) + 0.6 * np.sin(2 * np.pi * 440 * t)
+    assert detect_reference_tones(audio, 22050) is None
 
 
 def test_load_audio_from_bytes_wav():

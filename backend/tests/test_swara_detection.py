@@ -8,7 +8,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from backend.swara_detection import freq_to_swara, pitch_to_swaras
+from backend.swara_detection import freq_to_swara, freq_to_swarasthana, pitch_to_swaras
 from backend.utils import SA_FREQ, SWARA_RATIOS
 
 
@@ -33,6 +33,17 @@ def test_freq_to_swara_octave_folding():
     assert freq_to_swara(SA_FREQ * 4.5, sa_freq=SA_FREQ) == "Ri"
     assert freq_to_swara(SA_FREQ * 0.5, sa_freq=SA_FREQ) == "Sa"
     assert freq_to_swara(SA_FREQ * 0.75, sa_freq=SA_FREQ) == "Pa"
+
+
+@pytest.mark.parametrize("octave", [-1, 0, 1])
+@pytest.mark.parametrize("delta", [-0.001, 0.0, 0.001])
+def test_sa_target_uses_nearest_octave(octave, delta):
+    target = 220 * 2 ** octave
+    note = freq_to_swarasthana(target + delta, sa_freq=220)
+    assert note["swara"] == "Sa"
+    assert note["octave"] == octave
+    assert note["exact_freq"] == target
+    assert freq_to_swara(target + delta, sa_freq=220, with_octave=True) == ("Sa", octave)
 
 
 def test_freq_to_swara_invalid():

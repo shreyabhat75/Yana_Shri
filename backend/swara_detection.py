@@ -51,7 +51,9 @@ def freq_to_swara(freq, sa_freq=SA_FREQ, use_equal_temp=False, with_octave=False
             best_ratio = target_ratio
 
     if with_octave:
-        octave = octave_shift
+        # Choose the register relative to the matched note. A slightly flat Sa
+        # is still in the same register as the tonic.
+        octave = int(round(np.log2(raw_ratio / best_ratio)))
         if closest_note == "Sa'":
             octave += 1
             closest_note = "Sa"
@@ -101,8 +103,13 @@ def freq_to_swarasthana(freq, sa_freq=SA_FREQ, allowed_variants=None):
     if not closest_var:
         return None
 
+    if closest_var == "Sa'" and "Sa" in ratios_to_search:
+        closest_var = "Sa"
     details = SWARASTHANA_DETAILS.get(closest_var, {})
     exact_ratio = SWARA_VARIANT_RATIOS.get(closest_var, 1.0)
+    # The cents comparison wraps at the octave, so the target frequency
+    # must use the nearest occurrence of this variant, too.
+    octave_shift = int(round(np.log2(raw_ratio / exact_ratio)))
     exact_freq = float(sa_freq) * exact_ratio * (2.0 ** octave_shift)
 
     base_swara = details.get("swara", closest_var.rstrip("123"))
@@ -117,7 +124,7 @@ def freq_to_swarasthana(freq, sa_freq=SA_FREQ, allowed_variants=None):
         "cents_offset": round(signed_diff, 1),
         "exact_freq": round(exact_freq, 1),
         "detected_freq": round(float(freq), 1),
-        "western": details.get("western", ""),
+        "western": _hz_to_note_name(exact_freq) or details.get("western", ""),
         "technique": details.get("technique", ""),
         "gamaka": details.get("gamaka", ""),
         "ratio_str": f"{details.get('ratio', exact_ratio):.3f}",

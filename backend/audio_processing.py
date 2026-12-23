@@ -110,10 +110,54 @@ def extract_audio_from_request(req, sr=22050):
 
 def load_audio(audio_path, sr=22050):
     """Load an audio file as mono signal."""
+    # Native-rate PCM needs neither a resampler nor its just-in-time compilation.
+    import soundfile as sf
+    try:
+        with sf.SoundFile(audio_path) as audio:
+            if sr is None or audio.samplerate == sr:
+                y = audio.read(dtype="float32", always_2d=True).mean(axis=1)
+                if y.size == 0:
+                    raise ValueError("Audio file is empty")
+                return y, audio.samplerate
+    except (OSError, RuntimeError):
+        pass  # Let librosa try its other decoders.
     y, sample_rate = librosa.load(audio_path, sr=sr, mono=True)
     if y is None or len(y) == 0:
         raise ValueError("Audio file is empty")
     return y, sample_rate
+
+
+def detect_reference_tones(y, sr, hop_length=512):
+    """Estimate clear single-frequency notes without starting the pYIN tracker.
+
+    Only use this for short, nearly sinusoidal recordings. Return None for
+    richer timbres, vibrato, background noise or insufficient evidence.
+    """
+    size = 2048
+    if len(y) < size or len(y) > 30 * sr:
+        return None
+    frames = np.lib.stride_tricks.sliding_window_view(np.pad(y, size // 2), size)[::hop_length]
+    rms = np.sqrt(np.mean(frames ** 2, axis=1))
+    voiced = rms >= max(0.005, 0.04 * rms.max())
+    pitch = np.full(len(frames), np.nan)
+    if not voiced.any():
+        return pitch
+
+    window = np.hanning(size + 1)[:-1]
+    spectrum = np.abs(np.fft.rfft(frames[voiced] * window, axis=1))
+    peak = spectrum.argmax(axis=1).clip(1, spectrum.shape[1] - 2)
+    left, center, right = np.take_along_axis(spectrum, peak[:, None] + [-1, 0, 1], axis=1).T
+    # Interpolate the central peak of a Hann-windowed tone between FFT bins.
+    offset = 2 * (right - left) / np.maximum(left + 2 * center + right, 1e-12)
+    hz = (peak + offset) * sr / size
+    peak_power = left ** 2 + center ** 2 + right ** 2
+    total_power = np.sum(spectrum ** 2, axis=1)
+    clear = (peak_power >= 0.95 * total_power) & (hz >= 130.81) & (hz <= 1046.50)
+    # Allow brief attacks and releases, never force an ambiguous clip down this path.
+    if clear.mean() < 0.8:
+        return None
+    pitch[voiced] = np.where(clear, hz, np.nan)
+    return pitch
 
 
 def detect_pitch(y, sr, fmin="C3", fmax="C6", hop_length=512):
@@ -265,7 +309,7 @@ def save_pitch_plot(pitch_values, sr, sa_freq, output_path):
     """Save a pitch contour plot to disk."""
     ensure_dir(os.path.dirname(output_path))
 
-    times = librosa.times_like(pitch_values, sr=sr)
+    times = np.arange(len(pitch_values)) * 512 / sr
     plt.figure(figsize=(12, 4))
     plt.plot(times, pitch_values, color="#1f3b4d", linewidth=1)
     plt.axhline(sa_freq, color="#c75300", linestyle="--", label="Sa")
