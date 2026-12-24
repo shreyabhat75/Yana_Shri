@@ -4,7 +4,7 @@ import base64
 import pytest
 import numpy as np
 from audio_processing import load_audio_from_bytes, extract_audio_from_request, detect_reference_tones
-from api import app
+from api import app, make_token
 
 
 def generate_wav_bytes(freq=220.0, duration=1.5, sr=22050):
@@ -81,6 +81,30 @@ def test_load_audio_from_bytes_empty():
         load_audio_from_bytes(b"")
 
 
+@pytest.mark.parametrize(("third_hz", "score", "third_note"), [(275, 100, "Ga"), (293.33, 75, "Ma")])
+def test_sequence_score_agrees_with_note_cards(client, third_hz, score, third_note):
+    sr = 22050
+    t = np.arange(sr) / sr
+    notes = []
+    for pitch in [220, 247.5, third_hz, 330]:
+        phase = 2 * np.pi * pitch * t
+        sound = 0.3 * np.sin(phase) + 0.1 * np.sin(2 * phase) + 0.05 * np.sin(3 * phase)
+        notes.append(np.where((t > 0.04) & (t < 0.88), sound, 0))
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as output:
+        output.setparams((1, 2, sr, 0, "NONE", ""))
+        output.writeframes((np.concatenate(notes) * 32767).astype("<i2").tobytes())
+    buf.seek(0)
+    response = client.post("/practice-sequence", data={
+        "audio": (buf, "phrase.wav"), "expected_swaras": "Sa Ri Ga Pa", "sa": "220",
+    })
+    assert response.status_code == 200
+    data = response.get_json()
+    assert data["detected"] == ["Sa", "Ri", third_note, "Pa"]
+    assert data["matches"][2]["matched"] == (score == 100)
+    assert data["accuracy"] == score
+
+
 def test_calibrate_sa_with_uploaded_file(client):
     # Pure A3 (220 Hz) tone
     wav_bytes = generate_wav_bytes(freq=220.0, duration=2.0)
@@ -127,6 +151,20 @@ def test_calibrate_sa_save_and_get(client):
     get_res = get_resp.get_json()
     assert get_res is not None
     assert get_res["sa_freq"] == 220.0
+
+
+def test_calibration_is_private_to_learner(client):
+    first = {"Authorization": f"Bearer {make_token('test_a')}"}
+    second = {"Authorization": f"Bearer {make_token('test_b')}"}
+    for headers, hz in [(first, 220), (second, 247), ({}, 196)]:
+        saved = client.post("/calibrate/sa/save", headers=headers,
+                            json={"sa_freq": hz, "username": "test_a"})
+        assert saved.status_code == 200
+    for headers, hz in [(first, 220), (second, 247), ({}, 196)]:
+        result = client.get("/calibrate/sa?username=test_a", headers=headers)
+        assert result.get_json()["sa_freq"] == hz
+    other_guest = app.test_client()
+    assert other_guest.get("/calibrate/sa").get_json() is None
 
 
 def test_practice_step_with_client_audio(client):

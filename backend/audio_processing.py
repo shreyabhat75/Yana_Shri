@@ -160,7 +160,7 @@ def detect_reference_tones(y, sr, hop_length=512):
     return pitch
 
 
-def detect_pitch(y, sr, fmin="C3", fmax="C6", hop_length=512):
+def detect_pitch(y, sr, fmin="C3", fmax="C6", hop_length=512, *, realtime=False):
     """Detect pitch values using pyin with probabilistic tracking and silence masking.
     Falls back gracefully to librosa.yin with adaptive noise gating if pyin fails.
     """
@@ -173,35 +173,25 @@ def detect_pitch(y, sr, fmin="C3", fmax="C6", hop_length=512):
     max_rms = float(np.max(rms)) if len(rms) > 0 else 0.0
     silence_thresh = max(0.005, max_rms * 0.04)
 
-    try:
-        f0, voiced_flag, _ = librosa.pyin(
-            y,
-            fmin=min_hz,
-            fmax=max_hz,
-            sr=sr,
-            hop_length=hop_length,
-        )
-        if len(rms) != len(f0):
-            rms_interp = np.interp(np.linspace(0, 1, len(f0)), np.linspace(0, 1, len(rms)), rms)
-        else:
-            rms_interp = rms
-        pitch = np.where(voiced_flag & (rms_interp >= silence_thresh), f0, np.nan)
-        return pitch
-    except Exception:
+    # Short interactive recordings use YIN directly. Avoid the pYIN model's
+    # cold start and retain the same silence gate and note segmentation.
+    pitch = None
+    if not realtime:
+        try:
+            f0, voiced, _ = librosa.pyin(
+                y, fmin=min_hz, fmax=max_hz, sr=sr, hop_length=hop_length
+            )
+            pitch = np.where(voiced, f0, np.nan)
+        except Exception:
+            pass
+    if pitch is None:
         pitch = librosa.yin(
-            y,
-            fmin=min_hz,
-            fmax=max_hz,
-            sr=sr,
-            hop_length=hop_length,
+            y, fmin=min_hz, fmax=max_hz, sr=sr, hop_length=hop_length,
             trough_threshold=0.15,
         )
-        if len(rms) != len(pitch):
-            rms_interp = np.interp(np.linspace(0, 1, len(pitch)), np.linspace(0, 1, len(rms)), rms)
-        else:
-            rms_interp = rms
-        pitch = np.where(rms_interp >= silence_thresh, pitch, np.nan)
-        return pitch
+    if len(rms) != len(pitch):
+        rms = np.interp(np.linspace(0, 1, len(pitch)), np.linspace(0, 1, len(rms)), rms)
+    return np.where(rms >= silence_thresh, pitch, np.nan)
 
 
 def segment_notes(pitch, times, hop_length=512, sr=22050, min_note_duration=0.18):

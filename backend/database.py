@@ -581,10 +581,11 @@ def save_calibration(record):
     conn.close()
 
 
-def latest_calibration():
+def latest_calibration(username):
     conn = get_conn()
     row = conn.execute(
-        "SELECT * FROM calibrations ORDER BY id DESC LIMIT 1"
+        "SELECT sa_freq, note_name, stability, saved_at FROM calibrations "
+        "WHERE username = ? ORDER BY id DESC LIMIT 1", (username,)
     ).fetchone()
     conn.close()
     if row:

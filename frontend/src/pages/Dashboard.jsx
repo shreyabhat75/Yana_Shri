@@ -1,13 +1,12 @@
 import { useContext, useEffect, useState } from "react";
 import { ConnectionContext } from "../hooks/useConnection";
-import { cachedProgressResponse } from "../services/progressCache";
 import { motion } from "framer-motion";
 import { BookOpen, Award, ChevronRight } from "lucide-react";
 import { Button } from "../components/ui/button.jsx";
 import { Card, CardContent } from "../components/ui/card.jsx";
 import { Badge } from "../components/ui/badge.jsx";
 import StatCard from "../components/StatCard.jsx";
-import { fetchSessions, getProgress, startSession } from "../services/api";
+import { fetchSessions, getCachedProgress, getProgress, startSession } from "../services/api";
 import { useToast } from "../components/ToastProvider.jsx";
 import { useNavigate } from "react-router-dom";
 
@@ -18,7 +17,7 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(false);
   const [sessionError, setSessionError] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [progress, setProgress] = useState(cachedProgressResponse);
+  const [progress, setProgress] = useState(getCachedProgress);
   const { notify } = useToast();
   const navigate = useNavigate();
 
@@ -144,7 +143,7 @@ const Dashboard = () => {
             {progress ? (
               <div className="space-y-3">
                 <div className="flex items-baseline justify-between">
-                  <span className="text-sm text-secondary">Completion</span>
+                  <span className="text-sm text-secondary">Chapter completion</span>
                   <span className="text-2xl font-semibold text-accent">
                     {progress.completion_percent}%
                   </span>
@@ -163,20 +162,17 @@ const Dashboard = () => {
                     <button
                       key={chapter.id}
                       type="button"
+                      disabled={chapter.unlocked === false}
                       onClick={() => navigate(`/courses/${chapter.id}`)}
                       className="flex w-full items-center justify-between gap-2 rounded-xl border border-subtle bg-card px-3 py-2 text-left text-sm transition hover:border-hover"
                     >
                       <span className="font-semibold">Ch {chapter.id}: {chapter.title}</span>
-                      <span className="text-xs text-muted">
-                        {chapter.completed
-                          ? "✓ Done"
-                          : chapter.practice_completed
-                          ? "🎻"
-                          : chapter.quiz_passed
-                          ? "📝"
-                          : chapter.video_completed
-                          ? "🎥"
-                          : "·"}
+                      <span className="shrink-0 text-right text-xs text-muted">
+                        {chapter.completed ? "Completed"
+                          : chapter.quiz_passed ? <>Quiz passed {chapter.quiz_score}%<br />Practice pending</>
+                          : chapter.quiz_score != null ? <>Quiz {chapter.quiz_score}%<br />Retry quiz</>
+                          : chapter.video_completed ? "Quiz pending"
+                          : chapter.unlocked ? "Start lesson" : "Locked"}
                       </span>
                     </button>
                   ))}

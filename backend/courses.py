@@ -273,9 +273,32 @@ def score_quiz(chapter, answers):
             "question": question.get("question", ""),
             "type": question.get("type", "mcq"),
             "correct": result,
+            "response": answers_map.get(qid),
         })
     score = round((correct / total) * 100.0, 2)
     return score, per_question, total, correct
+
+
+def saved_quiz_result(chapter, state):
+    """Return the submitted answers and marks, never the answer key."""
+    attempts = state.get("quiz_attempts") or []
+    if not attempts:
+        return None
+    attempt = attempts[-1]
+    marks = attempt.get("per_question") or []
+    quiz = chapter.get("quiz") or []
+    same_quiz = (len(marks) == len(quiz) and all(
+        mark["id"] == str(question.get("id"))
+        and mark.get("question") == question.get("question", "")
+        for mark, question in zip(marks, quiz)
+    ))
+    return {
+        "score": attempt["score"],
+        "passed": bool(state.get("quiz_passed")),
+        "correct": sum(bool(mark.get("correct")) for mark in marks),
+        "total_questions": len(marks),
+        "per_question": marks if same_quiz else [],
+    }
 
 
 def load_progress(username=""):

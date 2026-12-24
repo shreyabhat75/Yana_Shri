@@ -114,6 +114,12 @@ def guidance_for_feedback(feedback, pitch, expected_swara, sa_freq, stability_sc
                 f"Your pitch is right for {expected_swara}, but the note wavers. "
                 "Try sustaining with even bow pressure and a steady finger placement."
             )
+        if stability_score is not None and stability_score < 0.98:
+            return (
+                f"Your pitch centers on {expected_swara} and moves around it. "
+                "For a gamaka, keep the movement controlled. For a straight note, "
+                "hold the finger steady and keep bow pressure even."
+            )
         return (
             f"Excellent! Your {expected_swara} is accurate and stable. "
             "Keep this consistency as you move to the next swara."

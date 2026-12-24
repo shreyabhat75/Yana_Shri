@@ -10,7 +10,8 @@ import { useToast } from "../components/ToastProvider.jsx";
 
 const statusBadge = (chapter) => {
   if (chapter.completed) return <Badge variant="success">Completed</Badge>;
-  if (chapter.quiz_passed || chapter.practice_completed) return <Badge variant="warning">In Progress</Badge>;
+  if (chapter.quiz_passed) return <Badge variant="success">Quiz passed {chapter.quiz_score}% - Practice pending</Badge>;
+  if (chapter.quiz_score != null) return <Badge variant="warning">Quiz {chapter.quiz_score}% - Retry quiz</Badge>;
   if (chapter.video_completed) return <Badge variant="aurora">Quiz Time</Badge>;
   return <Badge variant="neutral">Not started</Badge>;
 };
@@ -98,7 +99,7 @@ const CoursesPage = () => {
           return (
             <Card
               key={chapter.id}
-              className={locked ? "opacity-60" : ""}
+              className={locked ? "bg-hover" : ""}
             >
               <CardContent className="flex h-full flex-col gap-4">
                 <div className="space-y-2">

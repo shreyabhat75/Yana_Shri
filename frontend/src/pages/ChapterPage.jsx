@@ -109,7 +109,7 @@ const ChapterPage = () => {
   const state = data?.state || {};
   const practice = chapter?.practice || {};
   const swaras = practice.swaras || [];
-  const passThreshold = 70;
+  const passThreshold = data?.pass_threshold ?? 70;
 
   const rawVideoUrl = data?.video_url || chapter?.video_external_url || chapter?.video_url;
   const fallbackUrl = LESSON_VIDEO_FALLBACKS[Number(chapterId)];
@@ -148,6 +148,14 @@ const ChapterPage = () => {
       const result = await getCourse(chapterId);
       setData(result);
       setVideoCompleted(!!result.state?.video_completed);
+      if (result.state?.video_completed) setVideoProgress(100);
+      const saved = result.state?.quiz_result;
+      if (saved) {
+        setQuizResult(saved);
+        setAnswers(Object.fromEntries(
+          saved.per_question.map(({ id, response }) => [id, response])
+        ));
+      }
     } catch (err) {
       notify("Failed to load chapter");
     } finally {
@@ -165,6 +173,10 @@ const ChapterPage = () => {
   };
 
   useEffect(() => {
+    setData(null);
+    setQuizResult(null);
+    setAnswers({});
+    setVideoCompleted(false);
     setRetryAsMp4(false);
     setVideoError(false);
     setVideoProgress(0);
@@ -184,7 +196,7 @@ const ChapterPage = () => {
 
   const handleVideoTimeUpdate = (event) => {
     const v = event.currentTarget;
-    if (!v.duration) return;
+    if (!v.duration || videoCompleted) return;
     const pct = (v.currentTime / v.duration) * 100;
     setVideoProgress(pct);
   };
@@ -222,6 +234,7 @@ const ChapterPage = () => {
   };
 
   const handleSubmitQuiz = async () => {
+    if (quizSubmitting || quizResult || state.quiz_passed) return;
     setQuizSubmitting(true);
     try {
       const result = await submitQuiz(chapterId, answers);
@@ -231,8 +244,16 @@ const ChapterPage = () => {
       } else {
         notify(`Score: ${result.score}% — review and retry.`);
       }
+      setData((prev) => ({
+        ...prev,
+        state: {
+          ...prev.state,
+          quiz_score: result.score,
+          quiz_passed: result.passed,
+          step_unlocked: { ...prev.state.step_unlocked, practice: result.passed },
+        },
+      }));
       await refreshProgress();
-      await loadChapter();
     } catch (err) {
       const message = err?.response?.data?.error || "Quiz submission failed";
       notify(message);
@@ -398,7 +419,7 @@ const ChapterPage = () => {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={state.video_completed ? "success" : "neutral"}>🎥 Video</Badge>
-          <Badge variant={state.quiz_passed ? "success" : state.quiz_score ? "warning" : "neutral"}>📝 Quiz {state.quiz_score ? `${state.quiz_score}%` : ""}</Badge>
+          <Badge variant={state.quiz_passed ? "success" : state.quiz_score != null ? "warning" : "neutral"}>📝 Quiz {state.quiz_score != null ? `${state.quiz_score}%` : ""}</Badge>
           <Badge variant={state.practice_completed ? "success" : "neutral"}>🎻 Practice {state.practice_accuracy ? `${state.practice_accuracy}%` : ""}</Badge>
         </div>
       </section>
@@ -530,6 +551,11 @@ const ChapterPage = () => {
           )}
           {quizUnlocked && chapter.quiz && (
             <div className="space-y-6">
+              {quizResult && !quizResult.per_question?.some((mark) => "response" in mark) && (
+                <p className="text-sm text-secondary">
+                  Your score is saved. Answer selections are unavailable for this earlier attempt.
+                </p>
+              )}
               {chapter.quiz.map((q, index) => (
                 <div key={q.id} className="space-y-3 rounded-2xl border border-subtle bg-card p-4">
                   <p className="text-sm font-semibold text-primary">
@@ -544,7 +570,7 @@ const ChapterPage = () => {
                           type="button"
                           aria-pressed={answers[q.id] === opt}
                           onClick={() => setAnswer(q.id, opt)}
-                          disabled={quizResult?.passed}
+                          disabled={quizSubmitting || !!quizResult || state.quiz_passed}
                           className={`rounded-xl border px-3 py-2 text-left text-sm transition ${
                             answers[q.id] === opt
                               ? "border-current bg-accent-light text-accent font-semibold"
@@ -565,7 +591,7 @@ const ChapterPage = () => {
                           type="button"
                           aria-pressed={answers[q.id] === value}
                           onClick={() => setAnswer(q.id, value)}
-                          disabled={quizResult?.passed}
+                          disabled={quizSubmitting || !!quizResult || state.quiz_passed}
                           className={`rounded-xl border px-4 py-2 text-sm transition ${
                             answers[q.id] === value
                               ? "border-current bg-accent-light text-accent font-semibold"
@@ -593,7 +619,7 @@ const ChapterPage = () => {
                                 [swara]: event.target.value,
                               })
                             }
-                            disabled={quizResult?.passed}
+                            disabled={quizSubmitting || !!quizResult || state.quiz_passed}
                             className="flex-1 rounded-lg border border-subtle bg-card px-3 py-2 text-sm"
                           />
                         </div>
@@ -601,7 +627,7 @@ const ChapterPage = () => {
                     </div>
                   ) : null}
 
-                  {quizResult && (
+                  {quizResult?.per_question?.[index] && (
                     <p
                       className={`text-xs ${
                         quizResult.per_question?.[index]?.correct
@@ -627,19 +653,18 @@ const ChapterPage = () => {
                       Retry quiz
                     </Button>
                   )}
-                  <Button onClick={handleSubmitQuiz} disabled={quizSubmitting || quizResult?.passed}>
-                    {quizSubmitting ? "Scoring..." : quizResult?.passed ? "Quiz passed" : "Submit answers"}
-                  </Button>
+                  {(!quizResult || state.quiz_passed) && (
+                    <Button onClick={handleSubmitQuiz} disabled={quizSubmitting || state.quiz_passed}>
+                      {state.quiz_passed ? "Quiz passed" : quizSubmitting ? "Scoring..." : "Submit answers"}
+                    </Button>
+                  )}
                 </div>
               </div>
 
               {quizResult && (
                 <div
-                  className={`rounded-2xl border px-4 py-3 text-sm ${
-                    quizResult.passed
-                      ? "border-subtle bg-success text-success"
-                      : "border-subtle bg-error text-error"
-                  }`}
+                  role="status"
+                  className="rounded-2xl border border-subtle bg-hover px-4 py-3 text-sm text-primary"
                 >
                   Score: <span className="font-semibold">{quizResult.score}%</span>{" "}
                   ({quizResult.correct} of {quizResult.total_questions} correct).{" "}

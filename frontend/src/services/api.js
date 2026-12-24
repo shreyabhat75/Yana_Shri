@@ -139,6 +139,7 @@ export const practiceSequence = async (payload = {}) => {
     if (payload.sa !== undefined) formData.append("sa", String(payload.sa));
     if (payload.duration !== undefined) formData.append("duration", String(payload.duration));
     const response = await api.post("/practice-sequence", formData, {
+      timeout: 60000,
       headers: { "Content-Type": "multipart/form-data" },
     });
     return response.data;
@@ -177,7 +178,6 @@ export const calibrateSa = async (options = 3.0) => {
 };
 
 export const saveCalibration = async (payload) => {
-  console.log("POST /calibrate/sa/save", payload);
   const response = await api.post("/calibrate/sa/save", payload, {
     headers: { "Content-Type": "application/json" },
   });
@@ -212,20 +212,21 @@ const withUser = (payload = {}) => {
 };
 
 export const getCourses = async () => {
+  const params = withUser();
   try {
-    const response = await api.get("/courses", { params: withUser({}) });
+    const response = await api.get("/courses", { params });
     const data = response.data;
     if (data?.progress) {
-      writeCoursesCache(data);
+      writeCoursesCache(data, params.username);
       return data;
     }
-    const cached = readCoursesCache();
+    const cached = readCoursesCache(params.username);
     if (cached?.progress && data) {
       return { ...data, progress: cached.progress };
     }
     return data;
   } catch (err) {
-    const fallback = cachedCoursesResponse();
+    const fallback = cachedCoursesResponse(params.username);
     if (fallback) return fallback;
     throw err;
   }
@@ -237,41 +238,47 @@ export const getCourse = async (chapterId) => {
 };
 
 export const completeVideo = async (chapterId) => {
+  const payload = withUser({ chapter_id: chapterId });
   const response = await api.post(
     "/complete-video",
-    withUser({ chapter_id: chapterId }),
+    payload,
     { headers: { "Content-Type": "application/json" } }
   );
-  patchCachedChapter(chapterId, response.data?.state);
+  patchCachedChapter(chapterId, response.data?.state, payload.username);
   return response.data;
 };
 
 export const submitQuiz = async (chapterId, answers) => {
+  const payload = withUser({ chapter_id: chapterId, answers });
   const response = await api.post(
     "/submit-quiz",
-    withUser({ chapter_id: chapterId, answers }),
+    payload,
     { headers: { "Content-Type": "application/json" } }
   );
-  patchCachedChapter(chapterId, response.data?.state);
+  patchCachedChapter(chapterId, response.data?.state, payload.username);
   return response.data;
 };
 
 export const completePractice = async (chapterId, accuracy) => {
+  const payload = withUser({ chapter_id: chapterId, accuracy });
   const response = await api.post(
     "/complete-practice",
-    withUser({ chapter_id: chapterId, accuracy }),
+    payload,
     { headers: { "Content-Type": "application/json" } }
   );
-  patchCachedChapter(chapterId, response.data?.state);
+  patchCachedChapter(chapterId, response.data?.state, payload.username);
   return response.data;
 };
 
+export const getCachedProgress = () => cachedProgressResponse(withUser().username);
+
 export const getProgress = async () => {
+  const params = withUser();
   try {
-    const response = await api.get("/progress", { params: withUser({}) });
+    const response = await api.get("/progress", { params });
     return response.data;
   } catch (err) {
-    const fallback = cachedProgressResponse();
+    const fallback = cachedProgressResponse(params.username);
     if (fallback) return fallback;
     throw err;
   }

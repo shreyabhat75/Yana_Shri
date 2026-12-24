@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { calibrateSa, getLatestCalibration, saveCalibration } from "../services/api";
 import { recordMicrophoneClip } from "../lib/audioRecorder";
+import { useAuth } from "../contexts/AuthContext";
 
-const STORAGE_KEY = "yana.calibration.v1";
-
-const readStored = () => {
+const readStored = (key) => {
   if (typeof window === "undefined") {
     return null;
   }
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (typeof parsed?.sa_freq === "number") {
+    if (parsed?.reset || typeof parsed?.sa_freq === "number") {
       return parsed;
     }
     return null;
@@ -21,34 +20,45 @@ const readStored = () => {
   }
 };
 
-const writeStored = (value) => {
+const writeStored = (key, value) => {
   if (typeof window === "undefined") {
     return;
   }
   try {
-    if (value) {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
-    } else {
-      window.localStorage.removeItem(STORAGE_KEY);
-    }
+    window.localStorage.setItem(key, JSON.stringify(value ?? { reset: true }));
   } catch (error) {
     // ignore quota errors
   }
 };
 
 const useCalibration = () => {
-  const [saFreq, setSaFreq] = useState(() => readStored()?.sa_freq || null);
-  const [meta, setMeta] = useState(() => readStored());
+  const { user } = useAuth();
+  const key = user?.username ? `yana.calibration.v2:user:${user.username}` : "yana.calibration.v2:guest";
+  const [meta, setMeta] = useState(() => readStored(key));
   const [isCalibrating, setIsCalibrating] = useState(false);
   const [error, setError] = useState(null);
+  const saFreq = meta?.sa_freq ?? null;
+
+  const remember = useCallback((value) => {
+    setMeta(value);
+    writeStored(key, value);
+  }, [key]);
 
   useEffect(() => {
-    if (saFreq) {
-      writeStored({ ...meta, sa_freq: saFreq });
-    } else {
-      writeStored(null);
-    }
-  }, [saFreq, meta]);
+    const stored = readStored(key);
+    setMeta(stored);
+    if (stored) return;
+    let canceled = false;
+    getLatestCalibration().then((latest) => {
+      // Never overwrite a manual setting or reset made during this request.
+      if (!canceled && !readStored(key) && typeof latest?.sa_freq === "number") {
+        remember(latest);
+      }
+    }).catch(() => {
+      // Offline learners can still calibrate manually.
+    });
+    return () => { canceled = true; };
+  }, [key, remember]);
 
   const calibrate = useCallback(
     async (duration = 3.0, onProgress = null) => {
@@ -76,14 +86,13 @@ const useCalibration = () => {
       if (!result || typeof result.sa_freq !== "number") {
         return null;
       }
-      setSaFreq(result.sa_freq);
       const next = {
         sa_freq: result.sa_freq,
         note_name: result.note_name,
         stability: result.stability,
         calibrated_at: new Date().toISOString(),
       };
-      setMeta(next);
+      remember(next);
       try {
         await saveCalibration({
           sa_freq: result.sa_freq,
@@ -95,42 +104,24 @@ const useCalibration = () => {
       }
       return next;
     },
-    []
+    [remember]
   );
 
   const reset = useCallback(() => {
-    setSaFreq(null);
-    setMeta(null);
+    remember(null);
     setError(null);
-  }, []);
+  }, [remember]);
 
   const setManual = useCallback((freq) => {
     const value = Number(freq);
     if (!Number.isFinite(value) || value <= 0) return;
-    setSaFreq(value);
-    setMeta({
+    remember({
       sa_freq: value,
       note_name: null,
       stability: null,
       calibrated_at: new Date().toISOString(),
     });
-  }, []);
-
-  useEffect(() => {
-    const syncFromServer = async () => {
-      if (readStored()) return;
-      try {
-        const latest = await getLatestCalibration();
-        if (latest && typeof latest.sa_freq === "number") {
-          setSaFreq(latest.sa_freq);
-          setMeta(latest);
-        }
-      } catch (err) {
-        // backend offline; keep local
-      }
-    };
-    syncFromServer();
-  }, []);
+  }, [remember]);
 
   return {
     saFreq,

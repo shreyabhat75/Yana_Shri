@@ -12,7 +12,15 @@ export function useConnection() {
     let failures = 0;
     let pending = null;
 
+    const offline = () => {
+      clearTimeout(timer);
+      pending?.abort();
+      pending = null;
+      setStatus("offline");
+    };
+
     const ping = async () => {
+      if (navigator.onLine === false) return offline();
       if (pending) return;
       clearTimeout(timer);
       const controller = new AbortController();
@@ -42,11 +50,13 @@ export function useConnection() {
 
     retry.current = reconnect;
     ping();
+    window.addEventListener("offline", offline);
     window.addEventListener("online", reconnect);
     document.addEventListener("visibilitychange", resume);
     return () => {
       clearTimeout(timer);
       pending?.abort();
+      window.removeEventListener("offline", offline);
       window.removeEventListener("online", reconnect);
       document.removeEventListener("visibilitychange", resume);
     };

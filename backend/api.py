@@ -9,7 +9,7 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 from collections import OrderedDict
 from functools import wraps
-from flask import Flask, jsonify, request, Response, send_from_directory, redirect
+from flask import Flask, jsonify, request, Response, send_from_directory, redirect, session
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -208,6 +208,7 @@ chat_lock = threading.Lock()
 lesson_registry = {}
 
 JWT_SECRET = os.getenv("JWT_SECRET", "yana-shri-dev-secret-change-in-prod")
+app.secret_key = JWT_SECRET
 JWT_ALGO = "HS256"
 JWT_EXPIRY_HOURS = 24
 GOOGLE_CLIENT_ID = os.getenv(
@@ -242,14 +243,21 @@ def decode_token(token):
         return None
 
 
-def get_request_username():
-    """Extract username from JWT Bearer token, query param, or request body."""
+def _authenticated_username():
     auth_header = request.headers.get("Authorization", "")
     if auth_header.startswith("Bearer "):
         token = auth_header[7:].strip()
         decoded = decode_token(token)
         if decoded and decoded.get("username"):
             return decoded["username"]
+    return None
+
+
+def get_request_username():
+    """Extract username from JWT Bearer token, query param, or request body."""
+    username = _authenticated_username()
+    if username:
+        return username
     data = _get_request_data()
     return data.get("username") or request.args.get("username") or "guest"
 
@@ -406,12 +414,14 @@ def write_json(path, payload):
 
 
 def detect_swaras_from_file(file_path, allowed_swaras=None, sa_freq=None, raga_variants=None):
-    import numpy as np
-
     y, sr = load_audio(file_path)
+    return detect_swaras_from_audio(y, sr, allowed_swaras, sa_freq, raga_variants)
+
+
+def detect_swaras_from_audio(y, sr, allowed_swaras=None, sa_freq=None, raga_variants=None, *, realtime=False):
     pitch = detect_reference_tones(y, sr)
     if pitch is None:
-        pitch = detect_pitch(y, sr)
+        pitch = detect_pitch(y, sr, realtime=realtime)
     times = np.arange(len(pitch)) * 512 / sr
 
     sa_source = "given"
@@ -888,9 +898,18 @@ def calibrate_sa():
     return jsonify(result)
 
 
+def _calibration_owner():
+    # Ignore usernames in the request body and query string. Anonymous clients
+    # have their own signed session, separate from all registered accounts.
+    username = _authenticated_username()
+    if username:
+        return f"user:{username}"
+    return "guest:" + session.setdefault("calibration_id", uuid.uuid4().hex)
+
+
 @app.route("/calibrate/sa/save", methods=["POST"])
 def api_save_calibration():
-    """Persist a confirmed Sa calibration to calibrations.json (latest-wins)."""
+    """Save the confirmed tonic for this learner."""
     payload = request.get_json(silent=True) or {}
     try:
         sa_freq = float(payload.get("sa_freq"))
@@ -906,13 +925,13 @@ def api_save_calibration():
         "saved_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
 
-    save_calibration(record)
+    save_calibration({**record, "username": _calibration_owner()})
     return jsonify(record)
 
 
 @app.route("/calibrate/sa", methods=["GET"])
 def get_latest_calibration():
-    return jsonify(latest_calibration())
+    return jsonify(latest_calibration(_calibration_owner()))
 
 
 @app.route("/chat", methods=["POST", "OPTIONS"])
@@ -1580,20 +1599,10 @@ def practice_sequence():
     except Exception as exc:
         return jsonify({"error": f"Audio capture failed: {exc}"}), 400
 
-    temp_wav = os.path.join(OUTPUT_DIR, f"seq_{uuid.uuid4().hex[:8]}.wav")
-    try:
-        import soundfile as sf
-        sf.write(temp_wav, audio, sr or SAMPLERATE)
-        detection = detect_swaras_from_file(temp_wav, sa_freq=sa_freq)
-    finally:
-        if os.path.isfile(temp_wav):
-            try:
-                os.remove(temp_wav)
-            except Exception:
-                pass
-
+    detection = detect_swaras_from_audio(
+        audio, sr or SAMPLERATE, sa_freq=sa_freq, realtime=True
+    )
     detected_summary = detection.get("summary") or []
-    evaluation = evaluate_performance(detected_summary, expected_swaras)
 
     matches = []
     for idx, expected in enumerate(expected_swaras):
@@ -1607,14 +1616,18 @@ def practice_sequence():
             "matched": matched,
         })
 
-    feedback_msg = evaluation.get("feedback", "Completed")
+    # Use the same comparison as the note cards, counting extra notes too.
+    correct = sum(item["matched"] for item in matches)
+    total = max(len(expected_swaras), len(detected_summary))
+    accuracy = round(100 * correct / total, 1) if total else 0.0
+    feedback_msg = f"{correct} of {total} notes matched in order."
     if not detected_summary:
         feedback_msg = "No clear violin notes detected. Play closer to the microphone with steady bowing."
 
     return jsonify({
         "expected": expected_swaras,
         "detected": detected_summary,
-        "accuracy": round(evaluation.get("accuracy", 0.0), 1),
+        "accuracy": accuracy,
         "feedback": feedback_msg,
         "matches": matches,
         "sa": sa_freq,
@@ -1820,15 +1833,11 @@ ALLOWED_VIDEO_EXT = {".mp4", ".mov", ".webm", ".m4v"}
 
 
 def _resolve_username(payload):
+    owner = _authenticated_username()
+    if owner:
+        return owner
     raw = (payload.get("username") if isinstance(payload, dict) else None) or ""
     raw = raw.strip()
-    if not raw:
-        auth_header = request.headers.get("Authorization", "")
-        if auth_header.startswith("Bearer "):
-            token = auth_header[7:].strip()
-            decoded = decode_token(token)
-            if decoded and decoded.get("username"):
-                raw = decoded["username"]
     if not raw:
         raw = (request.args.get("username") or "").strip()
     if not raw:
@@ -1849,7 +1858,9 @@ def _resolve_username(payload):
             raw = ""
     if not raw:
         return ""
-    return raw[:64]
+    # Guest identifiers must not grant access to registered learners' history.
+    raw = raw[:64]
+    return "" if get_user(raw) else raw
 
 
 @app.route("/courses", methods=["GET"])
@@ -1909,11 +1920,13 @@ def get_course(chapter_id):
 
     return jsonify({
         "chapter": chapter_payload,
+        "pass_threshold": course.get("pass_threshold", 70),
         "unlocked": unlocked,
         "video_url": courses_module.chapter_video_url(chapter),
         "state": {
             "video_completed": bool(state.get("video_completed_at")),
             "quiz_score": state.get("quiz_score"),
+            "quiz_result": courses_module.saved_quiz_result(chapter, state),
             "quiz_passed": bool(state.get("quiz_passed")),
             "practice_completed": bool(state.get("practice_completed_at")),
             "practice_accuracy": state.get("practice_accuracy"),
@@ -1971,6 +1984,9 @@ def submit_quiz():
 
     if not state.get("video_completed_at"):
         return jsonify({"error": "Watch the video before attempting the quiz."}), 403
+
+    if state.get("quiz_passed"):
+        return jsonify({"error": "You have already passed this quiz."}), 409
 
     score, per_question, total, correct = courses_module.score_quiz(chapter, answers)
     threshold = course.get("pass_threshold", 70)

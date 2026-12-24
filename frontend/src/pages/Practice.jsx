@@ -25,7 +25,7 @@ const Practice = () => {
   const [feedback, setFeedback] = useState("Awaiting input");
   const [guidance, setGuidance] = useState("");
   const [target, setTarget] = useState("Sa");
-  const [progress, setProgress] = useState({ current: 0, total: 5 });
+  const [progress, setProgress] = useState({ current: 0, total: 8 });
   const [sessionActive, setSessionActive] = useState(false);
   const [sessionId, setSessionId] = useState(null);
   const [lesson, setLesson] = useState(["Sa", "Ri", "Ga", "Ma", "Pa", "Dha", "Ni", "Sa'"]);
@@ -69,7 +69,7 @@ const Practice = () => {
       notify("Session started");
       playTargetTone(data.swaras?.[0]);
     } catch (error) {
-      notify("Backend offline — make sure the server is running on port 5000");
+      notify("Couldn't start practice. Check your connection and try again.");
     }
   };
 
@@ -252,7 +252,7 @@ const Practice = () => {
               {guidance}
             </p>
           )}
-          <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-muted">
+          <div className={sessionActive ? "flex flex-wrap items-center justify-center gap-3 text-xs text-muted" : "hidden"}>
             <span>
               Step {Math.min(progress.current + 1, progress.total)} of {progress.total}
             </span>

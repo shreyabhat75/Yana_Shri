@@ -7,7 +7,7 @@
 //   2. A localStorage snapshot of the last /courses response, used to restore
 //      the UI instantly and as a fallback when the backend is unreachable.
 
-const COURSES_KEY = "yana_course_cache_v1";
+const coursesKey = (username) => `yana_course_cache_v2:${username}`;
 const GUEST_KEY = "yana_guest_id";
 
 export const getGuestUsername = () => {
@@ -26,20 +26,20 @@ export const getGuestUsername = () => {
   }
 };
 
-export const readCoursesCache = () => {
+export const readCoursesCache = (username) => {
   try {
-    const raw = localStorage.getItem(COURSES_KEY);
+    const raw = localStorage.getItem(coursesKey(username));
     return raw ? JSON.parse(raw) : null;
   } catch (_err) {
     return null;
   }
 };
 
-export const writeCoursesCache = (data) => {
+export const writeCoursesCache = (data, username) => {
   if (!data) return;
   try {
     localStorage.setItem(
-      COURSES_KEY,
+      coursesKey(username),
       JSON.stringify({ ...data, cached_at: new Date().toISOString() })
     );
   } catch (_err) {
@@ -78,10 +78,10 @@ const recomputeDerived = (chapters) => {
 // Merge a server-returned chapter `state` (raw progress fields) into the
 // cached decorated chapter view so the next page load shows the activity
 // even before the backend responds.
-export const patchCachedChapter = (chapterId, state) => {
+export const patchCachedChapter = (chapterId, state, username) => {
   if (!state) return;
   try {
-    const cache = readCoursesCache();
+    const cache = readCoursesCache(username);
     if (!cache?.progress?.chapters?.length) return;
     const chapters = cache.progress.chapters.map((chapter) => {
       if (String(chapter.id) !== String(chapterId)) return chapter;
@@ -99,15 +99,15 @@ export const patchCachedChapter = (chapterId, state) => {
       };
     });
     cache.progress = { ...cache.progress, ...recomputeDerived(chapters) };
-    writeCoursesCache(cache);
+    writeCoursesCache(cache, username);
   } catch (_err) {
     // ignore cache errors
   }
 };
 
 // Shape the cached snapshot as a /courses payload when the backend is down.
-export const cachedCoursesResponse = () => {
-  const cache = readCoursesCache();
+export const cachedCoursesResponse = (username) => {
+  const cache = readCoursesCache(username);
   if (!cache) return null;
   return {
     course_name: cache.course_name,
@@ -120,8 +120,8 @@ export const cachedCoursesResponse = () => {
   };
 };
 
-export const cachedProgressResponse = () => {
-  const cache = readCoursesCache();
+export const cachedProgressResponse = (username) => {
+  const cache = readCoursesCache(username);
   if (!cache?.progress) return null;
   return cache.progress;
 };

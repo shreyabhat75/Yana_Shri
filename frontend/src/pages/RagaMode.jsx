@@ -415,7 +415,9 @@ const RagaMode = () => {
       setSequenceResult(data);
       notify(`Sequence evaluated: ${data.accuracy}% accuracy`);
     } catch (err) {
-      notify(err.message?.startsWith("Microphone") ? err.message : "Failed to evaluate sequence. Check microphone access.");
+      notify(err.message?.startsWith("Microphone") ? err.message :
+        err.code === "ECONNABORTED" ? "Analysis took too long. Please record again." :
+        "Could not analyze this phrase. Check your connection and try again.");
     } finally {
       setSequenceLoading(false);
     }
@@ -596,10 +598,11 @@ const RagaMode = () => {
               <div className="flex flex-wrap gap-2">
                 {exercise.map((swara, index) => {
                   const lbl = labelFor(swara);
-                  const isTarget = target === swara;
+                  const isTarget = sessionActive && !finished && progress.current === index;
                   return (
                     <button
                       key={`${selected}-${swara}-${index}`}
+                      aria-current={isTarget ? "step" : undefined}
                       type="button"
                       onClick={() => setSelectedLakshanaSwara(lbl)}
                       className={`cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold transition flex items-center gap-1.5 ${
@@ -705,11 +708,12 @@ const RagaMode = () => {
               <div className="space-y-3">
                 <h4 className="font-semibold text-primary">Play Sequence Together</h4>
                 <p className="text-xs text-secondary leading-relaxed">
-                  Record and evaluate a phrase of multiple swaras together. The algorithm aligns your contour and scores note accuracy.
+                  Play each note in order with a short pause between notes. Recording lasts four seconds.
                 </p>
                 <div>
-                  <label className="text-xs text-muted">Target Phrase</label>
+                  <label htmlFor="target-phrase" className="text-xs text-muted">Target Phrase</label>
                   <input
+                    id="target-phrase"
                     value={customSequenceInput}
                     onChange={(e) => setCustomSequenceInput(e.target.value)}
                     placeholder={exercise.slice(0, 4).join(" ") || "Sa Ri Ga Ma"}
@@ -820,7 +824,7 @@ const RagaMode = () => {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle pb-3">
               <div>
                 <h3 className="text-lg font-semibold text-primary">Sequence Evaluation Result</h3>
-                <p className="text-xs text-secondary">{sequenceResult.feedback}</p>
+                <p role="status" className="text-xs text-secondary">{sequenceResult.feedback}</p>
               </div>
               <Badge variant={sequenceResult.accuracy >= 75 ? "success" : "warning"}>
                 {sequenceResult.accuracy}% Accuracy
