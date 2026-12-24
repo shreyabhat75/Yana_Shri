@@ -160,8 +160,7 @@ const Practice = () => {
   };
 
   const openCalibration = () => {
-    setCalibResult(null);
-    setCalibListening(false);
+    if (!calibListening) setCalibResult(null);
     setManualError("");
     setCalibOpen(true);
   };
@@ -204,7 +203,7 @@ const Practice = () => {
   };
 
   const closeCalibration = () => {
-    if (calibListening) return;
+    if (calibListening && !calibration.isAnalyzing) return;
     setCalibOpen(false);
   };
 
@@ -232,7 +231,7 @@ const Practice = () => {
             {errorTip}
           </Badge>
           <Button variant="secondary" size="sm" onClick={openCalibration} disabled={listening}>
-            <Music className="mr-1 h-4 w-4" /> Calibrate Sa
+            <Music className="mr-1 h-4 w-4" /> {calibration.isAnalyzing ? "Analyzing Sa..." : "Calibrate Sa"}
           </Button>
           {calibration.isCalibrated && (
             <Button variant="ghost" size="sm" onClick={resetCalibration}>
@@ -322,7 +321,7 @@ const Practice = () => {
                   Set your tonic so the app can recognise swaras in your tuning.
                 </p>
               </div>
-              {!calibListening && (
+              {(!calibListening || calibration.isAnalyzing) && (
                 <button
                   onClick={() => setCalibOpen(false)}
                   className="flex shrink-0 items-center justify-center rounded-full p-1 text-muted hover:bg-hover"
@@ -408,9 +407,11 @@ const Practice = () => {
 
               {!calibResult && calibListening && (
                 <div className="flex flex-col items-center gap-3 rounded-2xl border border-subtle bg-hover p-5 text-center">
-                  <Mic className="h-7 w-7 text-accent" />
+                  {!calibration.isAnalyzing && <Mic className="h-7 w-7 text-accent" />}
                   <AnimatedWave />
-                  <p className="text-sm text-secondary">Listening — play a steady Sa...</p>
+                  <p role="status" className="text-sm text-secondary">
+                    {calibration.isAnalyzing ? "Recording finished. Analyzing your Sa..." : "Listening. Play a steady Sa..."}
+                  </p>
                 </div>
               )}
 

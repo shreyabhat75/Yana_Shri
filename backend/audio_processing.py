@@ -50,21 +50,21 @@ def load_audio_from_bytes(data, sr=22050):
 
     buf = io.BytesIO(raw_bytes)
     try:
-        y, sample_rate = librosa.load(buf, sr=sr, mono=True)
-    except Exception as exc:
+        # Browser recordings are PCM WAV. Decode and resample without importing
+        # the general-purpose librosa decoder on the first microphone request.
+        import soundfile as sf
+        import soxr
+        y, sample_rate = sf.read(buf, dtype="float32", always_2d=True)
+        y = y.mean(axis=1)
+        if sr is not None and sample_rate != sr:
+            y = soxr.resample(y, sample_rate, sr, quality="HQ")
+            sample_rate = sr
+    except (RuntimeError, ValueError, ImportError, OSError):
         buf.seek(0)
         try:
-            import soundfile as sf
-            y, file_sr = sf.read(buf, dtype="float32")
-            if y.ndim > 1:
-                y = np.mean(y, axis=1)
-            if sr is not None and file_sr != sr:
-                y = librosa.resample(y, orig_sr=file_sr, target_sr=sr)
-                sample_rate = sr
-            else:
-                sample_rate = file_sr
-        except Exception:
-            raise ValueError(f"Could not decode audio payload: {exc}")
+            y, sample_rate = librosa.load(buf, sr=sr, mono=True)
+        except Exception as exc:
+            raise ValueError(f"Could not decode audio payload: {exc}") from exc
 
     if y is None or len(y) == 0:
         raise ValueError("Decoded audio signal is empty")

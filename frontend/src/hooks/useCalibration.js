@@ -35,7 +35,7 @@ const useCalibration = () => {
   const { user } = useAuth();
   const key = user?.username ? `yana.calibration.v2:user:${user.username}` : "yana.calibration.v2:guest";
   const [meta, setMeta] = useState(() => readStored(key));
-  const [isCalibrating, setIsCalibrating] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState(null);
   const saFreq = meta?.sa_freq ?? null;
 
@@ -62,20 +62,22 @@ const useCalibration = () => {
 
   const calibrate = useCallback(
     async (duration = 3.0, onProgress = null) => {
-      setIsCalibrating(true);
       setError(null);
       try {
         const { blob } = await recordMicrophoneClip({ duration, onVolumeChange: onProgress });
+        setIsAnalyzing(true);
         const result = await calibrateSa({
           audioBlob: blob,
           duration,
         });
         return result;
       } catch (err) {
-        setError(err?.response?.data?.error || err?.message || "Calibration failed");
+        setError(err?.code === "ECONNABORTED"
+          ? "Analysis took too long. Record again or enter your Sa above."
+          : err?.response?.data?.error || err?.message || "Calibration failed");
         throw err;
       } finally {
-        setIsCalibrating(false);
+        setIsAnalyzing(false);
       }
     },
     []
@@ -126,7 +128,7 @@ const useCalibration = () => {
   return {
     saFreq,
     meta,
-    isCalibrating,
+    isAnalyzing,
     error,
     isCalibrated: typeof saFreq === "number",
     calibrate,

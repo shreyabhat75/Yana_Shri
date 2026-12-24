@@ -12,6 +12,7 @@ python-dotenv
 PyJWT
 google-auth
 soundfile
+soxr
 scipy
 gunicorn
 sentry-sdk

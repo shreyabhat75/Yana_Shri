@@ -12,6 +12,10 @@ import { resolveApiBase } from "./apiBase";
 
 export const API_BASE = resolveApiBase(import.meta.env.VITE_API_URL, window.location.hostname);
 
+// A newly started audio worker can take longer than the default request
+// deadline. Never retry an uploaded take automatically (it could score twice).
+const AUDIO_TIMEOUT = 90000;
+
 const api = axios.create({
   baseURL: API_BASE,
   timeout: 20000,
@@ -116,6 +120,7 @@ export const practiceStep = async (payload = {}) => {
       formData.append("session_id", String(payload.session_id));
     }
     const response = await api.post("/practice-step", formData, {
+      timeout: AUDIO_TIMEOUT,
       headers: { "Content-Type": "multipart/form-data" },
     });
     return response.data;
@@ -139,7 +144,7 @@ export const practiceSequence = async (payload = {}) => {
     if (payload.sa !== undefined) formData.append("sa", String(payload.sa));
     if (payload.duration !== undefined) formData.append("duration", String(payload.duration));
     const response = await api.post("/practice-sequence", formData, {
-      timeout: 60000,
+      timeout: AUDIO_TIMEOUT,
       headers: { "Content-Type": "multipart/form-data" },
     });
     return response.data;
@@ -164,7 +169,7 @@ export const calibrateSa = async (options = 3.0) => {
     if (payload.duration !== undefined) formData.append("duration", String(payload.duration));
     const response = await api.post("/calibrate/sa", formData, {
       headers: { "Content-Type": "multipart/form-data" },
-      timeout: 30000,
+      timeout: AUDIO_TIMEOUT,
     });
     return response.data;
   }
@@ -172,7 +177,7 @@ export const calibrateSa = async (options = 3.0) => {
   const response = await api.post(
     "/calibrate/sa",
     payload,
-    { headers: { "Content-Type": "application/json" }, timeout: 30000 }
+    { headers: { "Content-Type": "application/json" }, timeout: AUDIO_TIMEOUT }
   );
   return response.data;
 };
@@ -466,6 +471,7 @@ export const ragaPractice = async (payload = {}) => {
     if (payload.sa !== undefined) formData.append("sa", String(payload.sa));
     if (payload.session_id) formData.append("session_id", payload.session_id);
     const response = await api.post("/raga-practice", formData, {
+      timeout: AUDIO_TIMEOUT,
       headers: { "Content-Type": "multipart/form-data" },
     });
     return response.data;

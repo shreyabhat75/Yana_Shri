@@ -67,6 +67,16 @@ def test_load_audio_from_bytes_wav():
     assert isinstance(audio, np.ndarray)
 
 
+@pytest.mark.parametrize("rate", [44100, 48000])
+def test_mobile_wav_resampling_preserves_tonic(rate):
+    audio, sr = load_audio_from_bytes(generate_wav_bytes(220, 3, rate))
+    assert sr == 22050
+    assert len(audio) == sr * 3
+    assert audio.dtype == np.float32
+    peak = np.argmax(np.abs(np.fft.rfft(audio))) * sr / len(audio)
+    assert peak == pytest.approx(220, abs=0.5)
+
+
 def test_load_audio_from_bytes_base64():
     raw_wav = generate_wav_bytes(freq=330.0, duration=1.0)
     b64 = base64.b64encode(raw_wav).decode("ascii")

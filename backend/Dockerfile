@@ -33,6 +33,11 @@ RUN pip install --no-cache-dir --upgrade pip
 COPY backend/requirements.txt /app/backend/requirements.txt
 RUN pip install --no-cache-dir -r /app/backend/requirements.txt
 
+# Compile the pitch tracker's cached kernels while building the image.
+# The generic target lets all workers reuse them on different host CPUs.
+ENV NUMBA_CPU_NAME=generic
+RUN python -c "import librosa, numpy as np; librosa.yin(np.zeros(4096, dtype=np.float32), fmin=80, fmax=1000, sr=22050)"
+
 # Copy backend application code and reference data assets
 COPY backend /app/backend
 COPY frontend/src/chatFaqs.json /app/frontend/src/chatFaqs.json
