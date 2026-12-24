@@ -52,7 +52,7 @@ export function blobToBase64(blob) {
 
 /**
  * Capture microphone audio for a specified duration in seconds.
- * Returns { blob, base64, duration, sampleRate }.
+ * Returns { blob, base64, samples, duration, sampleRate }.
  */
 export async function recordMicrophoneClip({
   duration = 2.0,
@@ -104,7 +104,7 @@ export async function recordMicrophoneClip({
       offset += chunk.length;
     }
     const blob = encodeWAV(samples, sampleRate);
-    return { blob, base64: await blobToBase64(blob), duration: totalLength / sampleRate, sampleRate };
+    return { blob, base64: await blobToBase64(blob), samples, duration: totalLength / sampleRate, sampleRate };
   } catch (error) {
     if (error.name === "NotAllowedError") {
       throw new Error("Microphone permission denied. Allow microphone access in your browser’s site settings and try again.");

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { calibrateSa, getLatestCalibration, saveCalibration } from "../services/api";
 import { recordMicrophoneClip } from "../lib/audioRecorder";
 import { useAuth } from "../contexts/AuthContext";
+import { measureSteadySa } from "../lib/tonic";
 
 const readStored = (key) => {
   if (typeof window === "undefined") {
@@ -64,7 +65,9 @@ const useCalibration = () => {
     async (duration = 3.0, onProgress = null) => {
       setError(null);
       try {
-        const { blob } = await recordMicrophoneClip({ duration, onVolumeChange: onProgress });
+        const { blob, samples, sampleRate } = await recordMicrophoneClip({ duration, onVolumeChange: onProgress });
+        const measured = measureSteadySa(samples, sampleRate);
+        if (measured) return measured;
         setIsAnalyzing(true);
         const result = await calibrateSa({
           audioBlob: blob,
